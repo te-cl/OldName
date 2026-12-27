@@ -1,0 +1,212 @@
+编号,角色,状态,表情,类型,尺寸,路径,代码入口,备注
+01A,周既白,学生,平静,立绘,128x160,portraits/01A_周既白_学生_平静.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x
+01A,周既白,学生,疲惫,立绘,128x160,portraits/01A_周既白_学生_疲惫.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x
+01A,周既白,学生,认真,立绘,128x160,portraits/01A_周既白_学生_认真.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x
+01A,周既白,学生,惊讶,立绘,128x160,portraits/01A_周既白_学生_惊讶.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x
+01A,周既白,学生,恐惧,立绘,128x160,portraits/01A_周既白_学生_恐惧.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x
+01A,周既白,学生,麻木,立绘,128x160,portraits/01A_周既白_学生_麻木.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x
+01A,周既白,学生,坚定,立绘,128x160,portraits/01A_周既白_学生_坚定.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x
+01B,周既白,今天,平静,立绘,128x160,portraits/01B_周既白_今天_平静.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x
+01B,周既白,今天,疲惫,立绘,128x160,portraits/01B_周既白_今天_疲惫.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x
+01B,周既白,今天,认真,立绘,128x160,portraits/01B_周既白_今天_认真.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x
+01B,周既白,今天,惊讶,立绘,128x160,portraits/01B_周既白_今天_惊讶.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x
+01B,周既白,今天,恐惧,立绘,128x160,portraits/01B_周既白_今天_恐惧.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x
+01B,周既白,今天,麻木,立绘,128x160,portraits/01B_周既白_今天_麻木.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x
+01B,周既白,今天,坚定,立绘,128x160,portraits/01B_周既白_今天_坚定.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x
+01C,周既白,工人,平静,立绘,128x160,portraits/01C_周既白_工人_平静.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x
+01C,周既白,工人,疲惫,立绘,128x160,portraits/01C_周既白_工人_疲惫.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x
+01C,周既白,工人,认真,立绘,128x160,portraits/01C_周既白_工人_认真.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x
+01C,周既白,工人,惊讶,立绘,128x160,portraits/01C_周既白_工人_惊讶.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x
+01C,周既白,工人,恐惧,立绘,128x160,portraits/01C_周既白_工人_恐惧.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x
+01C,周既白,工人,麻木,立绘,128x160,portraits/01C_周既白_工人_麻木.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x
+01C,周既白,工人,坚定,立绘,128x160,portraits/01C_周既白_工人_坚定.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x
+01D,周既白,创业者,平静,立绘,128x160,portraits/01D_周既白_创业者_平静.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x
+01D,周既白,创业者,疲惫,立绘,128x160,portraits/01D_周既白_创业者_疲惫.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x
+01D,周既白,创业者,认真,立绘,128x160,portraits/01D_周既白_创业者_认真.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x
+01D,周既白,创业者,惊讶,立绘,128x160,portraits/01D_周既白_创业者_惊讶.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x
+01D,周既白,创业者,恐惧,立绘,128x160,portraits/01D_周既白_创业者_恐惧.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x
+01D,周既白,创业者,麻木,立绘,128x160,portraits/01D_周既白_创业者_麻木.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x
+01D,周既白,创业者,坚定,立绘,128x160,portraits/01D_周既白_创业者_坚定.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x
+01E,周既白,革命者,平静,立绘,128x160,portraits/01E_周既白_革命者_平静.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x
+01E,周既白,革命者,疲惫,立绘,128x160,portraits/01E_周既白_革命者_疲惫.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x
+01E,周既白,革命者,认真,立绘,128x160,portraits/01E_周既白_革命者_认真.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x
+01E,周既白,革命者,惊讶,立绘,128x160,portraits/01E_周既白_革命者_惊讶.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x
+01E,周既白,革命者,恐惧,立绘,128x160,portraits/01E_周既白_革命者_恐惧.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x
+01E,周既白,革命者,麻木,立绘,128x160,portraits/01E_周既白_革命者_麻木.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x
+01E,周既白,革命者,坚定,立绘,128x160,portraits/01E_周既白_革命者_坚定.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x
+01F,周既白,无面,无面,立绘,128x160,portraits/01F_周既白_无面_无面.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x；无面只用于 01F；镜前与镜后
+01F,周既白,无面,麻木,立绘,128x160,portraits/01F_周既白_无面_麻木.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x；无面只用于 01F；镜前与镜后
+01F,周既白,无面,恐惧,立绘,128x160,portraits/01F_周既白_无面_恐惧.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x；无面只用于 01F；镜前与镜后
+01F,周既白,无面,空镜,立绘,128x160,portraits/01F_周既白_无面_空镜.png,char_01_zhoujibai.h / renderFrontPortrait,空镜特例：只画旧木框与空镜面，不画人
+01G,周既白,扭曲,扭曲,立绘,128x160,portraits/01G_周既白_扭曲_扭曲.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x；扭曲只用于 01G；与蓝嘉树叠脸
+01G,周既白,扭曲,恐惧,立绘,128x160,portraits/01G_周既白_扭曲_恐惧.png,char_01_zhoujibai.h / renderFrontPortrait,128x160，透明底，1x；扭曲只用于 01G；与蓝嘉树叠脸
+02,顾星野,,普通,立绘,128x160,portraits/02_顾星野_普通.png,char_02_guxingye.h / renderFrontPortrait,128x160，透明底，1x
+02,顾星野,,平静,立绘,128x160,portraits/02_顾星野_平静.png,char_02_guxingye.h / renderFrontPortrait,128x160，透明底，1x
+02,顾星野,,笑,立绘,128x160,portraits/02_顾星野_笑.png,char_02_guxingye.h / renderFrontPortrait,128x160，透明底，1x
+02,顾星野,,认真,立绘,128x160,portraits/02_顾星野_认真.png,char_02_guxingye.h / renderFrontPortrait,128x160，透明底，1x
+02,顾星野,,兴奋,立绘,128x160,portraits/02_顾星野_兴奋.png,char_02_guxingye.h / renderFrontPortrait,128x160，透明底，1x
+02,顾星野,,担心,立绘,128x160,portraits/02_顾星野_担心.png,char_02_guxingye.h / renderFrontPortrait,128x160，透明底，1x
+02,顾星野,,生气,立绘,128x160,portraits/02_顾星野_生气.png,char_02_guxingye.h / renderFrontPortrait,128x160，透明底，1x
+02,顾星野,,疲惫,立绘,128x160,portraits/02_顾星野_疲惫.png,char_02_guxingye.h / renderFrontPortrait,128x160，透明底，1x
+02,顾星野,,坚定,立绘,128x160,portraits/02_顾星野_坚定.png,char_02_guxingye.h / renderFrontPortrait,128x160，透明底，1x
+02,顾星野,,惊讶,立绘,128x160,portraits/02_顾星野_惊讶.png,char_02_guxingye.h / renderFrontPortrait,128x160，透明底，1x
+03,白露,,平静,立绘,128x160,portraits/03_白露_平静.png,char_03_bailu.h / renderFrontPortrait,128x160，透明底，1x
+03,白露,,微笑,立绘,128x160,portraits/03_白露_微笑.png,char_03_bailu.h / renderFrontPortrait,128x160，透明底，1x
+03,白露,,冷淡,立绘,128x160,portraits/03_白露_冷淡.png,char_03_bailu.h / renderFrontPortrait,128x160，透明底，1x
+03,白露,,不悦,立绘,128x160,portraits/03_白露_不悦.png,char_03_bailu.h / renderFrontPortrait,128x160，透明底，1x
+03,白露,,惊讶,立绘,128x160,portraits/03_白露_惊讶.png,char_03_bailu.h / renderFrontPortrait,128x160，透明底，1x
+03,白露,,疲惫,立绘,128x160,portraits/03_白露_疲惫.png,char_03_bailu.h / renderFrontPortrait,128x160，透明底，1x
+03,白露,,悲伤,立绘,128x160,portraits/03_白露_悲伤.png,char_03_bailu.h / renderFrontPortrait,128x160，透明底，1x
+03,白露,,坚定,立绘,128x160,portraits/03_白露_坚定.png,char_03_bailu.h / renderFrontPortrait,128x160，透明底，1x
+04,夏栀,,笑,立绘,128x160,portraits/04_夏栀_笑.png,char_04_xiazhi.h / renderFrontPortrait,128x160，透明底，1x
+04,夏栀,,平静,立绘,128x160,portraits/04_夏栀_平静.png,char_04_xiazhi.h / renderFrontPortrait,128x160，透明底，1x
+04,夏栀,,惊讶,立绘,128x160,portraits/04_夏栀_惊讶.png,char_04_xiazhi.h / renderFrontPortrait,128x160，透明底，1x
+04,夏栀,,认真,立绘,128x160,portraits/04_夏栀_认真.png,char_04_xiazhi.h / renderFrontPortrait,128x160，透明底，1x
+04,夏栀,,困惑,立绘,128x160,portraits/04_夏栀_困惑.png,char_04_xiazhi.h / renderFrontPortrait,128x160，透明底，1x
+04,夏栀,,生气,立绘,128x160,portraits/04_夏栀_生气.png,char_04_xiazhi.h / renderFrontPortrait,128x160，透明底，1x
+04,夏栀,,担心,立绘,128x160,portraits/04_夏栀_担心.png,char_04_xiazhi.h / renderFrontPortrait,128x160，透明底，1x
+04,夏栀,,哭,立绘,128x160,portraits/04_夏栀_哭.png,char_04_xiazhi.h / renderFrontPortrait,128x160，透明底，1x
+04,夏栀,,坚定,立绘,128x160,portraits/04_夏栀_坚定.png,char_04_xiazhi.h / renderFrontPortrait,128x160，透明底，1x
+05,夏屿,,平静,立绘,128x160,portraits/05_夏屿_平静.png,char_05_xiayu.h / renderFrontPortrait,128x160，透明底，1x
+05,夏屿,,笑,立绘,128x160,portraits/05_夏屿_笑.png,char_05_xiayu.h / renderFrontPortrait,128x160，透明底，1x
+05,夏屿,,认真,立绘,128x160,portraits/05_夏屿_认真.png,char_05_xiayu.h / renderFrontPortrait,128x160，透明底，1x
+05,夏屿,,疲惫,立绘,128x160,portraits/05_夏屿_疲惫.png,char_05_xiayu.h / renderFrontPortrait,128x160，透明底，1x
+05,夏屿,,愤怒,立绘,128x160,portraits/05_夏屿_愤怒.png,char_05_xiayu.h / renderFrontPortrait,128x160，透明底，1x
+05,夏屿,,受伤,立绘,128x160,portraits/05_夏屿_受伤.png,char_05_xiayu.h / renderFrontPortrait,128x160，透明底，1x
+05,夏屿,,坚定,立绘,128x160,portraits/05_夏屿_坚定.png,char_05_xiayu.h / renderFrontPortrait,128x160，透明底，1x
+06,秦守业,,平静,立绘,128x160,portraits/06_秦守业_平静.png,char_06_qinshouye.h / renderFrontPortrait,128x160，透明底，1x
+06,秦守业,,笑,立绘,128x160,portraits/06_秦守业_笑.png,char_06_qinshouye.h / renderFrontPortrait,128x160，透明底，1x
+06,秦守业,,严厉,立绘,128x160,portraits/06_秦守业_严厉.png,char_06_qinshouye.h / renderFrontPortrait,128x160，透明底，1x
+06,秦守业,,悲伤,立绘,128x160,portraits/06_秦守业_悲伤.png,char_06_qinshouye.h / renderFrontPortrait,128x160，透明底，1x
+06,秦守业,,坚定,立绘,128x160,portraits/06_秦守业_坚定.png,char_06_qinshouye.h / renderFrontPortrait,128x160，透明底，1x
+06,秦守业,,疲惫,立绘,128x160,portraits/06_秦守业_疲惫.png,char_06_qinshouye.h / renderFrontPortrait,128x160，透明底，1x
+07A,蓝嘉树,正常,微笑,立绘,128x160,portraits/07A_蓝嘉树_正常_微笑.png,char_07_lanjiashu.h / renderFrontPortrait,128x160，透明底，1x
+07A,蓝嘉树,正常,平静,立绘,128x160,portraits/07A_蓝嘉树_正常_平静.png,char_07_lanjiashu.h / renderFrontPortrait,128x160，透明底，1x
+07A,蓝嘉树,正常,冷淡,立绘,128x160,portraits/07A_蓝嘉树_正常_冷淡.png,char_07_lanjiashu.h / renderFrontPortrait,128x160，透明底，1x
+07A,蓝嘉树,正常,不悦,立绘,128x160,portraits/07A_蓝嘉树_正常_不悦.png,char_07_lanjiashu.h / renderFrontPortrait,128x160，透明底，1x
+07A,蓝嘉树,正常,愤怒,立绘,128x160,portraits/07A_蓝嘉树_正常_愤怒.png,char_07_lanjiashu.h / renderFrontPortrait,128x160，透明底，1x
+07B,蓝嘉树,扭曲,扭曲,立绘,128x160,portraits/07B_蓝嘉树_扭曲_扭曲.png,char_07_lanjiashu.h / renderFrontPortrait,128x160，透明底，1x；扭曲状态
+07B,蓝嘉树,扭曲,愤怒,立绘,128x160,portraits/07B_蓝嘉树_扭曲_愤怒.png,char_07_lanjiashu.h / renderFrontPortrait,128x160，透明底，1x；扭曲状态
+08,柯茨,,平静,立绘,128x160,portraits/08_柯茨_平静.png,char_08_keci.h / renderFrontPortrait,128x160，透明底，1x
+08,柯茨,,微笑,立绘,128x160,portraits/08_柯茨_微笑.png,char_08_keci.h / renderFrontPortrait,128x160，透明底，1x
+08,柯茨,,严肃,立绘,128x160,portraits/08_柯茨_严肃.png,char_08_keci.h / renderFrontPortrait,128x160，透明底，1x
+08,柯茨,,疲惫,立绘,128x160,portraits/08_柯茨_疲惫.png,char_08_keci.h / renderFrontPortrait,128x160，透明底，1x
+08,柯茨,,无奈,立绘,128x160,portraits/08_柯茨_无奈.png,char_08_keci.h / renderFrontPortrait,128x160，透明底，1x
+08,柯茨,,尴尬,立绘,128x160,portraits/08_柯茨_尴尬.png,char_08_keci.h / renderFrontPortrait,128x160，透明底，1x
+09,厉鸿,,笑,立绘,128x160,portraits/09_厉鸿_笑.png,char_09_lihong.h / renderFrontPortrait,128x160，透明底，1x
+09,厉鸿,,激昂,立绘,128x160,portraits/09_厉鸿_激昂.png,char_09_lihong.h / renderFrontPortrait,128x160，透明底，1x
+09,厉鸿,,愤怒,立绘,128x160,portraits/09_厉鸿_愤怒.png,char_09_lihong.h / renderFrontPortrait,128x160，透明底，1x
+09,厉鸿,,冷笑,立绘,128x160,portraits/09_厉鸿_冷笑.png,char_09_lihong.h / renderFrontPortrait,128x160，透明底，1x
+09,厉鸿,,狼狈,立绘,128x160,portraits/09_厉鸿_狼狈.png,char_09_lihong.h / renderFrontPortrait,128x160，透明底，1x
+09,厉鸿,,平静,立绘,128x160,portraits/09_厉鸿_平静.png,char_09_lihong.h / renderFrontPortrait,128x160，透明底，1x；补充中立，不用于对白，回退到笑
+10,赵春华,,笑,立绘,128x160,portraits/10_赵春华_笑.png,char_10_zhaochunhua.h / renderFrontPortrait,128x160，透明底，1x
+10,赵春华,,平静,立绘,128x160,portraits/10_赵春华_平静.png,char_10_zhaochunhua.h / renderFrontPortrait,128x160，透明底，1x
+10,赵春华,,泼辣,立绘,128x160,portraits/10_赵春华_泼辣.png,char_10_zhaochunhua.h / renderFrontPortrait,128x160，透明底，1x
+10,赵春华,,担心,立绘,128x160,portraits/10_赵春华_担心.png,char_10_zhaochunhua.h / renderFrontPortrait,128x160，透明底，1x
+10,赵春华,,坚定,立绘,128x160,portraits/10_赵春华_坚定.png,char_10_zhaochunhua.h / renderFrontPortrait,128x160，透明底，1x
+10,赵春华,,疲惫,立绘,128x160,portraits/10_赵春华_疲惫.png,char_10_zhaochunhua.h / renderFrontPortrait,128x160，透明底，1x
+11A,无面工人,青年,无面,立绘,128x160,portraits/11A_无面工人_青年_无面.png,char_11_faceless.h / renderFrontPortrait,128x160，透明底，1x；无面状态
+11A,无面工人,青年,低头,立绘,128x160,portraits/11A_无面工人_青年_低头.png,char_11_faceless.h / renderFrontPortrait,128x160，透明底，1x；无面状态
+11A,无面工人,青年,听到名字,立绘,128x160,portraits/11A_无面工人_青年_听到名字.png,char_11_faceless.h / renderFrontPortrait,128x160，透明底，1x；无面状态
+11A,无面工人,青年,抬头,立绘,128x160,portraits/11A_无面工人_青年_抬头.png,char_11_faceless.h / renderFrontPortrait,128x160，透明底，1x；无面状态
+11A,无面工人,青年,名字回来,立绘,128x160,portraits/11A_无面工人_青年_名字回来.png,char_11_faceless.h / renderFrontPortrait,128x160，透明底，1x；无面状态
+11B,无面工人,中年,无面,立绘,128x160,portraits/11B_无面工人_中年_无面.png,char_11_faceless.h / renderFrontPortrait,128x160，透明底，1x；无面状态
+11B,无面工人,中年,低头,立绘,128x160,portraits/11B_无面工人_中年_低头.png,char_11_faceless.h / renderFrontPortrait,128x160，透明底，1x；无面状态
+11B,无面工人,中年,听到名字,立绘,128x160,portraits/11B_无面工人_中年_听到名字.png,char_11_faceless.h / renderFrontPortrait,128x160，透明底，1x；无面状态
+11B,无面工人,中年,抬头,立绘,128x160,portraits/11B_无面工人_中年_抬头.png,char_11_faceless.h / renderFrontPortrait,128x160，透明底，1x；无面状态
+11B,无面工人,中年,名字回来,立绘,128x160,portraits/11B_无面工人_中年_名字回来.png,char_11_faceless.h / renderFrontPortrait,128x160，透明底，1x；无面状态
+11C,无面工人,老年,无面,立绘,128x160,portraits/11C_无面工人_老年_无面.png,char_11_faceless.h / renderFrontPortrait,128x160，透明底，1x；无面状态
+11C,无面工人,老年,低头,立绘,128x160,portraits/11C_无面工人_老年_低头.png,char_11_faceless.h / renderFrontPortrait,128x160，透明底，1x；无面状态
+11C,无面工人,老年,听到名字,立绘,128x160,portraits/11C_无面工人_老年_听到名字.png,char_11_faceless.h / renderFrontPortrait,128x160，透明底，1x；无面状态
+11C,无面工人,老年,抬头,立绘,128x160,portraits/11C_无面工人_老年_抬头.png,char_11_faceless.h / renderFrontPortrait,128x160，透明底，1x；无面状态
+11C,无面工人,老年,名字回来,立绘,128x160,portraits/11C_无面工人_老年_名字回来.png,char_11_faceless.h / renderFrontPortrait,128x160，透明底，1x；无面状态
+01A,周既白,学生,三视图,三视图,384x160,turnarounds/01A_周既白_学生_三视图.png,char_01_zhoujibai.h / renderTurnaround,正/侧/背，384x160，1x，透明底
+01B,周既白,今天,三视图,三视图,384x160,turnarounds/01B_周既白_今天_三视图.png,char_01_zhoujibai.h / renderTurnaround,正/侧/背，384x160，1x，透明底
+01C,周既白,工人,三视图,三视图,384x160,turnarounds/01C_周既白_工人_三视图.png,char_01_zhoujibai.h / renderTurnaround,正/侧/背，384x160，1x，透明底
+01D,周既白,创业者,三视图,三视图,384x160,turnarounds/01D_周既白_创业者_三视图.png,char_01_zhoujibai.h / renderTurnaround,正/侧/背，384x160，1x，透明底
+01E,周既白,革命者,三视图,三视图,384x160,turnarounds/01E_周既白_革命者_三视图.png,char_01_zhoujibai.h / renderTurnaround,正/侧/背，384x160，1x，透明底
+02,顾星野,,三视图,三视图,384x160,turnarounds/02_顾星野_三视图.png,char_02_guxingye.h / renderTurnaround,正/侧/背，384x160，1x，透明底
+03,白露,,三视图,三视图,384x160,turnarounds/03_白露_三视图.png,char_03_bailu.h / renderTurnaround,正/侧/背，384x160，1x，透明底
+04,夏栀,,三视图,三视图,384x160,turnarounds/04_夏栀_三视图.png,char_04_xiazhi.h / renderTurnaround,正/侧/背，384x160，1x，透明底
+05,夏屿,,三视图,三视图,384x160,turnarounds/05_夏屿_三视图.png,char_05_xiayu.h / renderTurnaround,正/侧/背，384x160，1x，透明底
+06,秦守业,,三视图,三视图,384x160,turnarounds/06_秦守业_三视图.png,char_06_qinshouye.h / renderTurnaround,正/侧/背，384x160，1x，透明底
+07A,蓝嘉树,正常,三视图,三视图,384x160,turnarounds/07A_蓝嘉树_正常_三视图.png,char_07_lanjiashu.h / renderTurnaround,正/侧/背，384x160，1x，透明底
+07B,蓝嘉树,扭曲,三视图,三视图,384x160,turnarounds/07B_蓝嘉树_扭曲_三视图.png,char_07_lanjiashu.h / renderTurnaround,正/侧/背，384x160，1x，透明底
+08,柯茨,,三视图,三视图,384x160,turnarounds/08_柯茨_三视图.png,char_08_keci.h / renderTurnaround,正/侧/背，384x160，1x，透明底
+09,厉鸿,,三视图,三视图,384x160,turnarounds/09_厉鸿_三视图.png,char_09_lihong.h / renderTurnaround,正/侧/背，384x160，1x，透明底
+10,赵春华,,三视图,三视图,384x160,turnarounds/10_赵春华_三视图.png,char_10_zhaochunhua.h / renderTurnaround,正/侧/背，384x160，1x，透明底
+11A,无面工人,青年,三视图,三视图,384x160,turnarounds/11A_无面工人_青年_三视图.png,char_11_faceless.h / renderTurnaround,正/侧/背，384x160，1x，透明底
+11B,无面工人,中年,三视图,三视图,384x160,turnarounds/11B_无面工人_中年_三视图.png,char_11_faceless.h / renderTurnaround,正/侧/背，384x160，1x，透明底
+11C,无面工人,老年,三视图,三视图,384x160,turnarounds/11C_无面工人_老年_三视图.png,char_11_faceless.h / renderTurnaround,正/侧/背，384x160，1x，透明底
+01A,周既白,学生,三视图,三视图_放大,1152x480,sheets/01A_周既白_学生_三视图.png,char_01_zhoujibai.h / renderTurnaround,3 倍最近邻放大版
+01B,周既白,今天,三视图,三视图_放大,1152x480,sheets/01B_周既白_今天_三视图.png,char_01_zhoujibai.h / renderTurnaround,3 倍最近邻放大版
+01C,周既白,工人,三视图,三视图_放大,1152x480,sheets/01C_周既白_工人_三视图.png,char_01_zhoujibai.h / renderTurnaround,3 倍最近邻放大版
+01D,周既白,创业者,三视图,三视图_放大,1152x480,sheets/01D_周既白_创业者_三视图.png,char_01_zhoujibai.h / renderTurnaround,3 倍最近邻放大版
+01E,周既白,革命者,三视图,三视图_放大,1152x480,sheets/01E_周既白_革命者_三视图.png,char_01_zhoujibai.h / renderTurnaround,3 倍最近邻放大版
+02,顾星野,,三视图,三视图_放大,1152x480,sheets/02_顾星野__三视图.png,char_02_guxingye.h / renderTurnaround,3 倍最近邻放大版
+03,白露,,三视图,三视图_放大,1152x480,sheets/03_白露__三视图.png,char_03_bailu.h / renderTurnaround,3 倍最近邻放大版
+04,夏栀,,三视图,三视图_放大,1152x480,sheets/04_夏栀__三视图.png,char_04_xiazhi.h / renderTurnaround,3 倍最近邻放大版
+05,夏屿,,三视图,三视图_放大,1152x480,sheets/05_夏屿__三视图.png,char_05_xiayu.h / renderTurnaround,3 倍最近邻放大版
+06,秦守业,,三视图,三视图_放大,1152x480,sheets/06_秦守业__三视图.png,char_06_qinshouye.h / renderTurnaround,3 倍最近邻放大版
+07A,蓝嘉树,正常,三视图,三视图_放大,1152x480,sheets/07A_蓝嘉树_正常_三视图.png,char_07_lanjiashu.h / renderTurnaround,3 倍最近邻放大版
+07B,蓝嘉树,扭曲,三视图,三视图_放大,1152x480,sheets/07B_蓝嘉树_扭曲_三视图.png,char_07_lanjiashu.h / renderTurnaround,3 倍最近邻放大版
+08,柯茨,,三视图,三视图_放大,1152x480,sheets/08_柯茨__三视图.png,char_08_keci.h / renderTurnaround,3 倍最近邻放大版
+09,厉鸿,,三视图,三视图_放大,1152x480,sheets/09_厉鸿__三视图.png,char_09_lihong.h / renderTurnaround,3 倍最近邻放大版
+10,赵春华,,三视图,三视图_放大,1152x480,sheets/10_赵春华__三视图.png,char_10_zhaochunhua.h / renderTurnaround,3 倍最近邻放大版
+11A,无面工人,青年,三视图,三视图_放大,1152x480,sheets/11A_无面工人_青年_三视图.png,char_11_faceless.h / renderTurnaround,3 倍最近邻放大版
+11B,无面工人,中年,三视图,三视图_放大,1152x480,sheets/11B_无面工人_中年_三视图.png,char_11_faceless.h / renderTurnaround,3 倍最近邻放大版
+11C,无面工人,老年,三视图,三视图_放大,1152x480,sheets/11C_无面工人_老年_三视图.png,char_11_faceless.h / renderTurnaround,3 倍最近邻放大版
+01A,周既白,学生,表情表,表情表,1792x320,sheets/01A_周既白_学生_表情表.png,char_01_zhoujibai.h / renderFrontPortrait,2 倍最近邻横条，Pillow 拼版
+01B,周既白,今天,表情表,表情表,1792x320,sheets/01B_周既白_今天_表情表.png,char_01_zhoujibai.h / renderFrontPortrait,2 倍最近邻横条，Pillow 拼版
+01C,周既白,工人,表情表,表情表,1792x320,sheets/01C_周既白_工人_表情表.png,char_01_zhoujibai.h / renderFrontPortrait,2 倍最近邻横条，Pillow 拼版
+01D,周既白,创业者,表情表,表情表,1792x320,sheets/01D_周既白_创业者_表情表.png,char_01_zhoujibai.h / renderFrontPortrait,2 倍最近邻横条，Pillow 拼版
+01E,周既白,革命者,表情表,表情表,1792x320,sheets/01E_周既白_革命者_表情表.png,char_01_zhoujibai.h / renderFrontPortrait,2 倍最近邻横条，Pillow 拼版
+01F,周既白,无面,表情表,表情表,1024x320,sheets/01F_周既白_无面_表情表.png,char_01_zhoujibai.h / renderFrontPortrait,2 倍最近邻横条，Pillow 拼版
+01G,周既白,扭曲,表情表,表情表,512x320,sheets/01G_周既白_扭曲_表情表.png,char_01_zhoujibai.h / renderFrontPortrait,2 倍最近邻横条，Pillow 拼版
+02,顾星野,,表情表,表情表,2560x320,sheets/02_顾星野_表情表.png,char_02_guxingye.h / renderFrontPortrait,2 倍最近邻横条，Pillow 拼版
+03,白露,,表情表,表情表,2048x320,sheets/03_白露_表情表.png,char_03_bailu.h / renderFrontPortrait,2 倍最近邻横条，Pillow 拼版
+04,夏栀,,表情表,表情表,2304x320,sheets/04_夏栀_表情表.png,char_04_xiazhi.h / renderFrontPortrait,2 倍最近邻横条，Pillow 拼版
+05,夏屿,,表情表,表情表,1792x320,sheets/05_夏屿_表情表.png,char_05_xiayu.h / renderFrontPortrait,2 倍最近邻横条，Pillow 拼版
+06,秦守业,,表情表,表情表,1536x320,sheets/06_秦守业_表情表.png,char_06_qinshouye.h / renderFrontPortrait,2 倍最近邻横条，Pillow 拼版
+07A,蓝嘉树,正常,表情表,表情表,1280x320,sheets/07A_蓝嘉树_正常_表情表.png,char_07_lanjiashu.h / renderFrontPortrait,2 倍最近邻横条，Pillow 拼版
+07B,蓝嘉树,扭曲,表情表,表情表,512x320,sheets/07B_蓝嘉树_扭曲_表情表.png,char_07_lanjiashu.h / renderFrontPortrait,2 倍最近邻横条，Pillow 拼版
+08,柯茨,,表情表,表情表,1536x320,sheets/08_柯茨_表情表.png,char_08_keci.h / renderFrontPortrait,2 倍最近邻横条，Pillow 拼版
+09,厉鸿,,表情表,表情表,1536x320,sheets/09_厉鸿_表情表.png,char_09_lihong.h / renderFrontPortrait,2 倍最近邻横条，Pillow 拼版
+10,赵春华,,表情表,表情表,1536x320,sheets/10_赵春华_表情表.png,char_10_zhaochunhua.h / renderFrontPortrait,2 倍最近邻横条，Pillow 拼版
+11A,无面工人,青年,表情表,表情表,1280x320,sheets/11A_无面工人_青年_表情表.png,char_11_faceless.h / renderFrontPortrait,2 倍最近邻横条，Pillow 拼版
+11B,无面工人,中年,表情表,表情表,1280x320,sheets/11B_无面工人_中年_表情表.png,char_11_faceless.h / renderFrontPortrait,2 倍最近邻横条，Pillow 拼版
+11C,无面工人,老年,表情表,表情表,1280x320,sheets/11C_无面工人_老年_表情表.png,char_11_faceless.h / renderFrontPortrait,2 倍最近邻横条，Pillow 拼版
+12A,道具,,旧旗,道具图标,192x192,icons/12A_旧旗.png,"oldname_props.h / drawPropIcon(c, 0)",192x192，透明底，1x
+12B,道具,,选择之徽,道具图标,192x192,icons/12B_选择之徽.png,"oldname_props.h / drawPropIcon(c, 1)",192x192，透明底，1x
+12C,道具,,字盘,道具图标,192x192,icons/12C_字盘.png,"oldname_props.h / drawPropIcon(c, 2)",192x192，透明底，1x
+12D,道具,,静默钟,道具图标,192x192,icons/12D_静默钟.png,"oldname_props.h / drawPropIcon(c, 3)",192x192，透明底，1x
+12E,道具,,镜子,道具图标,192x192,icons/12E_镜子.png,"oldname_props.h / drawPropIcon(c, 4)",192x192，透明底，1x
+12F,道具,,工牌,道具图标,192x192,icons/12F_工牌.png,"oldname_props.h / drawPropIcon(c, 5)",192x192，透明底，1x
+12G,道具,,怀表,道具图标,192x192,icons/12G_怀表.png,"oldname_props.h / drawPropIcon(c, 6)",192x192，透明底，1x
+12H,道具,,钟舌,道具图标,192x192,icons/12H_钟舌.png,"oldname_props.h / drawPropIcon(c, 7)",192x192，透明底，1x
+00,全员,,接触表,总览,1904x1176,sheets/全员接触表.png,-,20 个代表正面，2x 最近邻，Pillow 拼版
+12,道具,,接触表,总览,1712x1126,sheets/道具接触表.png,oldname_props.h / drawPropIcon,12A 至 12H，2x 最近邻，Pillow 拼版
+,代码,,char_01_zhoujibai.h,代码,7953B,codex/char_01_zhoujibai.h,-,角色头文件：调色板、体型、脸、发、服装、配饰、表情表与 CharDef
+,代码,,char_02_guxingye.h,代码,2653B,codex/char_02_guxingye.h,-,角色头文件：调色板、体型、脸、发、服装、配饰、表情表与 CharDef
+,代码,,char_03_bailu.h,代码,2401B,codex/char_03_bailu.h,-,角色头文件：调色板、体型、脸、发、服装、配饰、表情表与 CharDef
+,代码,,char_04_xiazhi.h,代码,2536B,codex/char_04_xiazhi.h,-,角色头文件：调色板、体型、脸、发、服装、配饰、表情表与 CharDef
+,代码,,char_05_xiayu.h,代码,2405B,codex/char_05_xiayu.h,-,角色头文件：调色板、体型、脸、发、服装、配饰、表情表与 CharDef
+,代码,,char_06_qinshouye.h,代码,2526B,codex/char_06_qinshouye.h,-,角色头文件：调色板、体型、脸、发、服装、配饰、表情表与 CharDef
+,代码,,char_07_lanjiashu.h,代码,3041B,codex/char_07_lanjiashu.h,-,角色头文件：调色板、体型、脸、发、服装、配饰、表情表与 CharDef
+,代码,,char_08_keci.h,代码,2551B,codex/char_08_keci.h,-,角色头文件：调色板、体型、脸、发、服装、配饰、表情表与 CharDef
+,代码,,char_09_lihong.h,代码,2593B,codex/char_09_lihong.h,-,角色头文件：调色板、体型、脸、发、服装、配饰、表情表与 CharDef
+,代码,,char_10_zhaochunhua.h,代码,2395B,codex/char_10_zhaochunhua.h,-,角色头文件：调色板、体型、脸、发、服装、配饰、表情表与 CharDef
+,代码,,char_11_faceless.h,代码,5099B,codex/char_11_faceless.h,-,角色头文件：调色板、体型、脸、发、服装、配饰、表情表与 CharDef
+,代码,,oldname_body.h,代码,58618B,codex/oldname_body.h,-,脖子、腿、服装、手臂、手、配饰与手持道具
+,代码,,oldname_character.h,代码,830B,codex/oldname_character.h,-,ExprEntry 与 CharDef，角色注册入口
+,代码,,oldname_export.cpp,代码,5610B,codex/oldname_export.cpp,-,导出程序：154 张 TGA 与 render_manifest.tsv
+,代码,,oldname_face.h,代码,56682B,codex/oldname_face.h,-,脸型、眼、眉、嘴、刘海、眼镜、花饰、扭曲与无面
+,代码,,oldname_glyphs.h,代码,32479B,codex/oldname_glyphs.h,-,166 个 12 像素点阵字形，Noto Sans CJK SC 采样（OFL 1.1）
+,代码,,oldname_pixel.h,代码,12058B,codex/oldname_pixel.h,-,离屏 RGBA 画布、像素混合、多边形、椭圆、抖动、描边、TGA 与点阵字
+,代码,,oldname_props.h,代码,25443B,codex/oldname_props.h,-,12A 至 12H 道具与图标
+,代码,,oldname_style.h,代码,10892B,codex/oldname_style.h,-,表情、发型、服装、体型、脸型、道具枚举；Pal、Body、Face、Mood、Character
+,代码,,oldname_views.h,代码,59181B,codex/oldname_views.h,-,正面、侧面、背面、三视图、镜面与红舞台背景
+,文档,,README.md,文档,16732B,README.md,-,编号索引、尺寸、表情映射、配色、代码用法与差异说明
+,文档,,index.csv,文档,31778B,index.csv,-,逐文件索引
+,文档,,立绘代码块.md,文档,69655B,立绘代码块.md,-,每角色与道具的可嵌入 C++ 代码、代码块位置与导出说明
+,文档,,许可说明.md,文档,2013B,许可说明.md,-,许可与使用范围

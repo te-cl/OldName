@@ -1,0 +1,49 @@
+# 构建与打包产物
+/dist/
+/installer/staging/
+/installer/nsis/
+/installer/test_artifacts/
+/game/build/
+/game/work/
+/game/save/
+*.log
+
+# 本地脚本、工具链与生成文件（不纳入仓库）
+*.py
+__pycache__/
+*.pyc
+*.pyo
+*.tmp
+*.keystore
+Thumbs.db
+.DS_Store
+/patch_music/
+/game/RUNTIME_SPEC.md
+/game/OldName.exe
+/installer/release_docs/README-构建.md
+/installer/release_docs/build_win.bat
+
+# 旧的快照哈希清单，内容已变更
+/MANIFEST_SHA256.txt
+
+# 本地校验输出
+/qa/
+
+# Web 与 Android 构建产物
+/web/data/
+/web/art/
+/dist_html/
+/android/app/assets/
+/android/build/
+/android/tmp/
+/android/OldName-*.apk
+/android/OldName-*.apk.idsig
+
+# 本地代码签名证书与私钥
+/installer/certs/
+
+# 本地构建与校验输出
+/android/build_log.txt
+/android/aapt_badging.txt
+/android/verify_*.txt
+/web/qa/

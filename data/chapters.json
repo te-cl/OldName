@@ -1,0 +1,28 @@
+{
+  "version": "0.2.01",
+  "game_title": "旧名字",
+  "subtitle": "完美民主共和国纪事",
+  "start_chapter": "ch00",
+  "chapters": [
+    { "id": "ch00", "number": "序章", "title": "粉笔灰落在下午", "time": "past", "file": "script/ch00_prologue.vns", "route": "common" },
+    { "id": "ch01", "number": "第一章", "title": "出租屋里的镜子", "time": "today", "file": "script/ch01_room.vns", "route": "common" },
+    { "id": "ch02", "number": "第二章", "title": "红榜", "time": "past", "file": "script/ch02_redlist.vns", "route": "common" },
+    { "id": "ch03", "number": "第三章", "title": "夏记早点与不存在的死者", "time": "past", "file": "script/ch03_wake.vns", "route": "common" },
+    { "id": "ch04w", "number": "第四章", "title": "工牌", "time": "today", "file": "script/ch04w_badge.vns", "route": "worker" },
+    { "id": "ch05w", "number": "第五章", "title": "空碗", "time": "today", "file": "script/ch05w_no_dead.vns", "route": "worker" },
+    { "id": "ch06w", "number": "第六章", "title": "字与旗", "time": "today", "file": "script/ch06w_flag.vns", "route": "worker" },
+    { "id": "ch07w", "number": "第七章", "title": "长夜将明", "time": "today", "file": "script/ch07w_night.vns", "route": "worker" },
+    { "id": "ch04c", "number": "第四章", "title": "估值", "time": "today", "file": "script/ch04c_valuation.vns", "route": "capital" },
+    { "id": "ch05c", "number": "第五章", "title": "对赌", "time": "today", "file": "script/ch05c_term.vns", "route": "capital" },
+    { "id": "ch06c", "number": "第六章", "title": "清算", "time": "today", "file": "script/ch06c_liquidation.vns", "route": "capital" },
+    { "id": "ch07c_success", "number": "第七章", "title": "新主人", "time": "today", "file": "script/ch07c_success.vns", "route": "capital_success" },
+    { "id": "ch07c_fail", "number": "第七章", "title": "归零", "time": "today", "file": "script/ch07c_fail.vns", "route": "capital_fail" },
+    { "id": "ch08", "number": "第八章", "title": "选举年", "time": "today", "file": "script/ch08_election.vns", "route": "common" },
+    { "id": "ch09", "number": "第九章", "title": "长夜", "time": "ten", "file": "script/ch09_longnight.vns", "route": "common" },
+    { "id": "ch09_5", "number": "第九章半", "title": "革命", "time": "ten", "file": "script/ch09_5_revolution.vns", "route": "common" },
+    { "id": "ch10", "number": "第十章", "title": "通电", "time": "ten", "file": "script/ch10_power.vns", "route": "common" },
+    { "id": "ch11", "number": "第十一章", "title": "还名", "time": "ten", "file": "script/ch11_return.vns", "route": "common" }
+  ],
+  "endings_file": "script/endings.vns",
+  "be_file": "script/be.vns"
+}
