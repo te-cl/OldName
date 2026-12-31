@@ -372,9 +372,9 @@ int on_hit_settings(int x, int y) {
     return -1;
 }
 int on_hit_result(int x, int y) {
-    if (y < 186 || y > 218) return -1;
-    if (x >= 96 && x <= 222) return 0;
-    if (x >= 258 && x <= 384) return 1;
+    if (y < 226 || y > 258) return -1;
+    if (x >= 88 && x <= 232) return 0;
+    if (x >= 248 && x <= 392) return 1;
     return -1;
 }
 int on_hit_chapter(int x, int y, int n) {
@@ -505,6 +505,197 @@ void OnRender::draw_toast(Game& g, Surface& s) {
     art::draw_text(s, x + (w - art::text_width(s, t, FONT_SMALL)) / 2, 9, t, RGB(248, 224, 168), FONT_SMALL, true);
 }
 
+// 主菜单下方地面：白色瓷砖地面，覆盖不规则血迹。用密度场合成血泊、墙根积血、
+// 血痕、拖擦与溅点，边缘自然扰动，外圈干涸发暗，内部较亮。
+static float blood_hash(int x, int y, int seed) {
+    unsigned int h = (unsigned int)(x * 374761393 + y * 668265263 + seed * 1274126177);
+    h = (h ^ (h >> 13)) * 1274126177u;
+    h ^= h >> 16;
+    return (float)(h & 0xFFFF) / 65535.0f;
+}
+
+static float blood_smooth(float a, float b, float t) {
+    if (t < 0) t = 0;
+    if (t > 1) t = 1;
+    return a + (b - a) * (t * t * (3.0f - 2.0f * t));
+}
+
+static float blood_seg_dist(float px, float py, float x0, float y0, float x1, float y1, float& tt) {
+    float vx = x1 - x0, vy = y1 - y0;
+    float wx = px - x0, wy = py - y0;
+    float len2 = vx * vx + vy * vy;
+    float t = len2 > 1e-5f ? (wx * vx + wy * vy) / len2 : 0.0f;
+    if (t < 0) t = 0;
+    if (t > 1) t = 1;
+    tt = t;
+    float dx = px - (x0 + vx * t), dy = py - (y0 + vy * t);
+    return (float)sqrt(dx * dx + dy * dy);
+}
+
+struct BloodPool { float cx, cy, rx, ry, w; };
+struct BloodDrip { float cx, len, w; };
+struct BloodSmear { float x0, y0, x1, y1, w, strength; };
+
+static void draw_title_ground(Surface& s) {
+    const int gy0 = 233;
+    // 白色瓷砖底与砖缝
+    for (int y = gy0; y < 270; ++y) {
+        float t = (float)(y - gy0) / 37.0f;
+        int base = (int)(243.0f - 16.0f * t);
+        for (int x = 0; x < 480; ++x) {
+            int n = (int)(blood_hash(x / 3, y / 2, 11) * 5.0f) - 2;
+            s.px[y * 480 + x] = RGB(base + n, base - 2 + n, base - 8 + n);
+        }
+    }
+    // 砖缝：竖缝 48px 一条，错缝排列；横缝在 y=252。
+    for (int row = 0; row < 2; ++row) {
+        int y0 = row == 0 ? gy0 : 252, y1 = row == 0 ? 252 : 270;
+        int off = row == 0 ? 0 : 24;
+        for (int x = off; x < 480; x += 48) {
+            for (int y = y0; y < y1; ++y)
+                if (x >= 0 && x < 480) blendpx(s, x, y, RGB(128, 126, 120), 110);
+        }
+    }
+    for (int x = 0; x < 480; ++x) blendpx(s, x, 252, RGB(128, 126, 120), 100);
+    // 墙根阴影
+    for (int y = gy0; y < gy0 + 4; ++y)
+        for (int x = 0; x < 480; ++x) blendpx(s, x, y, RGB(52, 44, 42), 150 - (y - gy0) * 28);
+
+    static const BloodPool pools[] = {
+        {44, 25, 38, 10.5f, 1.00f}, {62, 22, 24, 8.5f, 0.95f}, {26, 28, 20, 7.5f, 0.85f}, {80, 27, 18, 6.5f, 0.80f},
+        {138, 25, 34, 10.0f, 1.00f}, {156, 21, 22, 8.0f, 0.92f}, {122, 28, 16, 6.0f, 0.75f}, {168, 28, 12, 5.0f, 0.70f},
+        {232, 29, 22, 8.0f, 0.90f}, {244, 33, 24, 7.0f, 0.80f}, {218, 33, 12, 4.5f, 0.65f},
+        {326, 23, 28, 10.0f, 1.00f}, {346, 26, 26, 9.0f, 0.92f}, {306, 28, 16, 6.0f, 0.78f}, {358, 32, 14, 5.0f, 0.65f},
+        {422, 25, 30, 10.0f, 1.00f}, {442, 28, 22, 8.0f, 0.86f}, {402, 29, 14, 5.5f, 0.70f},
+        {8, 22, 14, 8.0f, 0.85f}, {474, 24, 16, 9.0f, 0.82f}, {204, 39, 34, 7.0f, 0.62f}, {368, 41, 42, 6.5f, 0.55f},
+        {96, 39, 30, 6.0f, 0.52f}, {280, 42, 26, 6.0f, 0.55f}
+    };
+    static const BloodDrip drips[] = {
+        {58, 20, 2.6f}, {63, 11, 1.6f}, {74, 26, 1.4f}, {126, 13, 1.8f}, {131, 7, 1.2f},
+        {150, 22, 2.2f}, {168, 9, 1.3f}, {239, 14, 2.0f}, {253, 24, 1.5f}, {262, 8, 1.1f},
+        {312, 18, 2.4f}, {322, 9, 1.4f}, {344, 25, 1.7f}, {356, 12, 1.2f}, {408, 16, 2.2f},
+        {432, 23, 1.6f}, {447, 10, 1.3f}, {18, 15, 1.8f}, {466, 19, 1.7f}
+    };
+    static const BloodSmear smears[] = {
+        {86, 33, 116, 38, 2.8f, 0.42f}, {176, 35, 208, 29, 3.2f, 0.40f}, {262, 36, 296, 30, 2.6f, 0.38f},
+        {366, 37, 396, 30, 3.0f, 0.40f}, {20, 34, 10, 24, 2.2f, 0.42f}, {464, 33, 476, 26, 2.2f, 0.38f}
+    };
+    static bool drops_built = false;
+    static std::vector<BloodPool> drops;
+    if (!drops_built) {
+        drops_built = true;
+        unsigned int seed = 20261231u;
+        for (int i = 0; i < 150; ++i) {
+            seed = seed * 1664525u + 1013904223u;
+            float u = (float)((seed >> 8) & 0xFFFF) / 65535.0f;
+            seed = seed * 1664525u + 1013904223u;
+            float v = (float)((seed >> 8) & 0xFFFF) / 65535.0f;
+            seed = seed * 1664525u + 1013904223u;
+            float q = (float)((seed >> 8) & 0xFFFF) / 65535.0f;
+            // 围绕几个血泊中心散布大小不一的溅点，少量飞溅到远处
+            int cluster = (int)(q * 6.0f) % 6;
+            static const float ccx[6] = {50, 142, 240, 332, 424, 190};
+            static const float ccy[6] = {25, 25, 30, 25, 26, 36};
+            float ang = u * 6.2831853f;
+            float rad = 10.0f + v * (v > 0.82f ? 54.0f : 26.0f);
+            BloodPool d;
+            d.cx = ccx[cluster] + cosf(ang) * rad * (0.9f + 0.7f * q);
+            d.cy = ccy[cluster] + sinf(ang) * rad * 0.34f;
+            if (d.cy < 3.0f) d.cy = 3.0f + fabsf(sinf(ang)) * 6.0f;
+            d.rx = 0.55f + v * v * 1.9f + (q > 0.95f ? 1.1f : 0.0f);
+            d.ry = d.rx * (0.7f + 0.35f * u);
+            d.w = 0.95f;
+            drops.push_back(d);
+        }
+    }
+
+    for (int y = gy0; y < 270; ++y) {
+        float by = (float)(y - gy0);
+        for (int x = 0; x < 480; ++x) {
+            // 低频扰动，让血泊轮廓不规则
+            float wx = (float)x + 4.2f * sinf(by * 0.45f + 1.1f) + 2.4f * sinf((float)x * 0.115f + by * 0.21f + 0.5f)
+                             + 1.3f * sinf((float)x * 0.31f + 2.2f);
+            float wy = by + 1.7f * sinf((float)x * 0.17f + 0.7f) + 1.2f * sinf((float)x * 0.39f + 1.9f);
+            float dens = 0.0f;
+            // 1) 墙根积血：沿墙上沿不规则积聚并向下变薄
+            {
+                float cov = 0.24f + 0.30f * sinf((float)x * 0.071f + 1.0f) + 0.22f * sinf((float)x * 0.19f + 0.3f)
+                                  + 0.14f * sinf((float)x * 0.41f + 2.0f);
+                float depth = 3.6f + 2.0f * sinf((float)x * 0.11f + 0.6f) + 1.2f * sinf((float)x * 0.27f + 1.8f);
+                if (cov > 0.18f && by < depth) {
+                    float e = cov * (1.0f - by / depth) * 0.82f;
+                    if (e > dens) dens = e;
+                }
+            }
+            // 2) 滴流与末端血珠
+            for (size_t i = 0; i < sizeof(drips) / sizeof(drips[0]); ++i) {
+                float yy = by - 3.0f;
+                if (yy < 0.0f || yy > drips[i].len + 4.0f) continue;
+                float cx = drips[i].cx + 0.9f * sinf(yy * 0.32f + (float)i * 1.7f);
+                float w = drips[i].w * 0.70f * (0.55f + 0.45f * (1.0f - yy / (drips[i].len + 1.0f)));
+                float d = 1.15f - fabsf((float)x - cx) / (w + 0.01f) * 0.85f;
+                if (yy > drips[i].len - 1.0f) {
+                    float bd = 1.2f - sqrtf(((float)x - cx) * ((float)x - cx) + (yy - drips[i].len) * (yy - drips[i].len)) / (w + 1.1f);
+                    if (bd > d) d = bd;
+                } else if (yy > drips[i].len - 2.5f) {
+                    d += 0.25f;
+                }
+                if (d > dens) dens = d;
+            }
+            // 3) 血泊
+            for (size_t i = 0; i < sizeof(pools) / sizeof(pools[0]); ++i) {
+                float dx = (wx - pools[i].cx) / pools[i].rx;
+                float dy = (wy - pools[i].cy) / pools[i].ry;
+                float q = dx * dx + dy * dy;
+                if (q < 1.0f) {
+                    float v = pools[i].w * (1.0f - q * 0.94f) * 0.88f;
+                    if (v > dens) dens = v;
+                }
+            }
+            // 4) 拖擦痕
+            for (size_t i = 0; i < sizeof(smears) / sizeof(smears[0]); ++i) {
+                float tt = 0.0f;
+                const BloodSmear& sm = smears[i];
+                float d = blood_seg_dist((float)x, by, sm.x0, sm.y0, sm.x1, sm.y1, tt);
+                float w = sm.w * (0.65f + 0.5f * sinf(tt * 3.14159f));
+                if (d < w) {
+                    float v = sm.strength * (1.0f - d / w) * (0.75f + 0.25f * sinf(tt * 9.0f + (float)i));
+                    if (v > dens) dens = v;
+                }
+            }
+            // 5) 溅点
+            for (size_t i = 0; i < drops.size(); ++i) {
+                float dx = (float)x - drops[i].cx, dy = by - drops[i].cy;
+                float q = (dx * dx) / (drops[i].rx * drops[i].rx) + (dy * dy) / (drops[i].ry * drops[i].ry);
+                if (q < 1.0f) {
+                    float v = drops[i].w * (1.0f - q) * 1.2f;
+                    if (v > dens) dens = v;
+                }
+            }
+            if (dens <= 0.08f) continue;
+            // 密度映射：边缘薄而暗，透出砖面；越厚越接近深红，仅中心略亮且带颗粒感。
+            float a = (dens - 0.08f) / 0.20f;
+            if (a > 1.0f) a = 1.0f;
+            float core = (dens - 0.10f) / 0.88f;
+            if (core < 0.0f) core = 0.0f;
+            if (core > 1.0f) core = 1.0f;
+            float cc = core * core * (3.0f - 2.0f * core);
+            float n = blood_hash(x, y, 5) - 0.5f;
+            float n2 = sinf((float)x * 0.33f + by * 0.47f) + sinf((float)x * 0.14f - by * 0.31f + 1.2f);
+            float clot = blood_hash(x / 2, y / 2, 13) > 0.87f ? -10.0f : 0.0f;
+            int r = 56 + (int)(86.0f * cc) + (int)(n * 18.0f) + (int)(n2 * 4.5f) + (int)clot;
+            int g = 7 + (int)(13.0f * cc) + (int)(n * 5.0f) + (int)clot / 3;
+            int b = 9 + (int)(12.0f * cc) + (int)(n * 5.0f) + (int)clot / 3;
+            if (r < 30) r = 30;
+            int alpha = (int)((0.60f + 0.40f * a) * (178.0f + 66.0f * cc));
+            if (alpha > 246) alpha = 246;
+            blendpx(s, x, y, RGB(r, g, b), alpha);
+            // 厚血泊内部少量湿亮反光
+            if (dens > 0.62f && blood_hash(x, y, 9) > 0.92f) blendpx(s, x, y, RGB(228, 142, 132), 26);
+        }
+    }
+}
+
 void OnRender::draw_title(Game& g, Surface& s) {
     // 夜空与城市
     vgrad(s, 0, 0, 480, 270, RGB(6, 9, 14), RGB(24, 14, 15));
@@ -525,7 +716,7 @@ void OnRender::draw_title(Game& g, Surface& s) {
             }
         }
     }
-    fill(s, 0, 236, 480, 34, RGB(7, 9, 12));
+    draw_title_ground(s);
     // 雨
     for (int i = 0; i < 70; ++i) {
         int x = (i * 43 + (int)(g.now_ / 9)) % 520 - 20;
@@ -1161,41 +1352,65 @@ void OnRender::draw_puzzle(Game& g, Surface& s) {
     frame(s, bx, by, bw, bh, RGB(120, 94, 58));
     frame(s, bx + 1, by + 1, bw - 2, bh - 2, RGB(56, 46, 34));
     fill(s, bx, by, bw, 2, RGB(180, 140, 80));
-    text8(s, 22, 13, "解谜", RGB(214, 176, 104), FONT_TINY, true);
-    text8(s, 58, 12, g.pz_->title, RGB(236, 226, 204), FONT_SMALL, true);
-    text_right(s, 462, 14, g.pz_->id, RGB(120, 112, 96), FONT_TINY, false);
+    text8(s, 22, 12, "解谜", RGB(214, 176, 104), FONT_TINY, true);
+    text8(s, 58, 11, g.pz_->title, RGB(236, 226, 204), FONT_SMALL, true);
+    text_right(s, 462, 13, g.pz_->id, RGB(120, 112, 96), FONT_TINY, false);
 
     if (g.pz_state_ == 0) {
-        // 题面（10px 小字，最多 8 行，约 300 字）
+        // 题面与选项统一放大到 12px 正文字号；选项区固定高度，超出时上下滚动。
         OnTextLayout pl;
-        on_layout_build(s, g.replace_name(g.pz_->prompt), FONT_TINY, 436, 8, pl);
+        on_layout_build(s, g.replace_name(g.pz_->prompt), FONT_SMALL, 432, 5, pl);
         int pn = (int)pl.lines.size();
-        if (pn > 8) pn = 8;
+        if (pn > 5) pn = 5;
         for (int i = 0; i < pn; ++i)
-            art::draw_text(s, 22, 34 + i * 12, pl.lines[i], RGB(226, 220, 204), FONT_TINY, true);
+            art::draw_text(s, 22, 34 + i * 17, pl.lines[i], RGB(230, 224, 210), FONT_SMALL, true);
+
+        const int view_top = 126, view_bottom = 250, view_h = view_bottom - view_top;
+        int content_h = g.pz_content_h_;
+        int maxs = content_h - view_h;
+        if (maxs < 0) maxs = 0;
+        if (g.pz_scroll_ > maxs) g.pz_scroll_ = maxs;
+        if (g.pz_scroll_ < 0) g.pz_scroll_ = 0;
         int n = (int)g.pz_->options.size();
         for (int i = 0; i < n && i < (int)g.pz_row_y_.size(); ++i) {
-            int y = g.pz_row_y_[i], hh = g.pz_row_h_[i];
+            int ry = view_top + g.pz_row_y_[i] - g.pz_scroll_;
+            int hh = g.pz_row_h_[i];
+            int y0 = ry < view_top ? view_top : ry;
+            int y1 = ry + hh > view_bottom ? view_bottom : ry + hh;
+            if (y1 <= y0) continue;
             bool sel = (g.pz_sel_ == i);
             if (sel) {
-                fill(s, 20, y, 440, hh, RGB(40, 32, 22));
-                fill(s, 20, y, 3, hh, RGB(220, 182, 110));
+                fill(s, 20, y0, 440, y1 - y0, RGB(40, 32, 22));
+                fill(s, 20, y0, 3, y1 - y0, RGB(220, 182, 110));
             }
             char lab[4];
             sprintf(lab, "%c", (char)('A' + i));
-            text8(s, 30, y + 3, lab, sel ? RGB(250, 214, 140) : RGB(150, 132, 98), FONT_TINY, true);
+            if (ry + 14 >= view_top && ry + 4 <= view_bottom)
+                text8(s, 30, ry + 4, lab, sel ? RGB(250, 214, 140) : RGB(150, 132, 98), FONT_SMALL, true);
             OnTextLayout ol;
-            on_layout_build(s, g.replace_name(g.pz_->options[i]), FONT_TINY, 388, 2, ol);
+            on_layout_build(s, g.replace_name(g.pz_->options[i]), FONT_SMALL, 368, 3, ol);
             int on = (int)ol.lines.size();
-            if (on > 2) on = 2;
-            for (int q = 0; q < on; ++q)
-                art::draw_text(s, 52, y + 3 + q * 12, ol.lines[q], sel ? RGB(255, 234, 184) : RGB(226, 220, 204), FONT_TINY, true);
+            if (on > 3) on = 3;
+            for (int q = 0; q < on; ++q) {
+                int ty = ry + 4 + q * 17;
+                if (ty + 12 < view_top || ty > view_bottom) continue;
+                art::draw_text(s, 52, ty, ol.lines[q], sel ? RGB(255, 234, 184) : RGB(228, 222, 208), FONT_SMALL, true);
+            }
+        }
+        // 滚动提示
+        if (maxs > 0) {
+            if (g.pz_scroll_ > 0) {
+                for (int k = 0; k < 5; ++k) fill(s, 460 - k, view_top + 2 + k, 2 * k + 1, 1, RGB(214, 176, 104));
+            }
+            if (g.pz_scroll_ < maxs) {
+                for (int k = 0; k < 5; ++k) fill(s, 460 - k, view_bottom - 4 - k, 2 * k + 1, 1, RGB(214, 176, 104));
+            }
         }
         return;
     }
     // 反馈页：答错 / 答对
     fill_a(s, bx + 2, by + 2, bw - 4, bh - 4, RGB(6, 8, 12), 190);
-    int px2 = 46, py2 = 46, pw = 388, ph = 170;
+    int px2 = 30, py2 = 40, pw = 420, ph = 192;
     fill_a(s, px2, py2, pw, ph, RGB(14, 14, 20), 246);
     frame(s, px2, py2, pw, ph, g.pz_state_ == 2 ? RGB(96, 150, 104) : RGB(168, 84, 66));
     fill(s, px2, py2, pw, 2, g.pz_state_ == 2 ? RGB(160, 208, 160) : RGB(214, 120, 96));
@@ -1208,17 +1423,15 @@ void OnRender::draw_puzzle(Game& g, Surface& s) {
     } else {
         body = g.replace_name(g.pz_->failure) + W("\n提示：") + g.replace_name(g.pz_->hint);
     }
-    on_layout_build(s, body, FONT_SMALL, 352, 6, fl);
+    on_layout_build(s, body, FONT_SMALL, 384, 8, fl);
     int fn = (int)fl.lines.size();
-    if (fn > 6) fn = 6;
+    if (fn > 8) fn = 8;
     for (int i = 0; i < fn; ++i) {
-        bool hint = g.pz_state_ != 2 && i > 0 && fl.lines[i].size() > 0 && fl.lines[i][0] == L'提';
-        DWORD col = (g.pz_state_ == 2) ? RGB(232, 228, 210) : (i == 0 ? RGB(236, 168, 140) : RGB(232, 208, 150));
-        art::draw_text(s, px2 + 18, py2 + 34 + i * 16, fl.lines[i], col, FONT_SMALL, true);
-        (void)hint;
+        DWORD col = (g.pz_state_ == 2) ? RGB(234, 228, 212) : (i == 0 ? RGB(240, 172, 144) : RGB(234, 210, 152));
+        art::draw_text(s, px2 + 18, py2 + 36 + i * 18, fl.lines[i], col, FONT_SMALL, true);
     }
-    if (g.pz_state_ == 2) text_center(s, 240, py2 + ph - 20, "继续", RGB(166, 196, 150), FONT_TINY, false);
-    else text_center(s, 240, py2 + ph - 20, "再试一次", RGB(218, 190, 140), FONT_TINY, false);
+    if (g.pz_state_ == 2) text_center(s, 240, py2 + ph - 22, "继续", RGB(166, 196, 150), FONT_TINY, false);
+    else text_center(s, 240, py2 + ph - 22, "再试一次", RGB(218, 190, 140), FONT_TINY, false);
 }
 
 // ===================== 游戏内菜单 =====================
@@ -1426,8 +1639,8 @@ static const char* kHelpTitle[ON_HELP_PAGES] = {"内容提示与操作", "存档
 static const char* kHelpText[ON_HELP_PAGES] = {
     "内容提示\n\n本作含有自杀、暴力、政治迫害等虚构情节，可能引起不适。故事发生在完全架空的完美民主共和国，人物、机构、事件均为虚构。如感不适，请停止游玩。\n\n操作\n\nEnter、空格或鼠标左键推进；A 自动播放；按住 Ctrl 快进；Tab 或 L 回顾；Esc 打开菜单；F11 切换全屏；方向键选择，Enter 确定，数字键可直接选择选项。",
     "存档与章节\n\n手动存档 300 格，分 15 页，每次选择前自动存档一次，BE 触发后回到读档界面。章节可自由选择。直接进入的章节无法存档，可点亮结局。存档位于 %APPDATA%\\OldName\\save（不可写时退到程序目录 save），卸载不会删除。\n\n结局\n\n共 61 个结局，包括 10 个主要结局与 51 个分支结局。主菜单“结局”中已点亮显示标题，未解锁显示“未解锁”；统计跨存档保留。",
-    "制作与许可\n\n《旧名字》v0.2.21。Copyright (c) 2026-2027 te-cl。程序源码采用 GNU AGPL-3.0，许可全文见随包 LICENSE。剧本、立绘、背景与界面为原创；立绘与背景由 C++ 代码实时绘制。字体为系统宋体，音效由程序合成；配乐录音来源见 THIRD_PARTY.md，仅供内部试听。\n\n版本与反馈\n\n更新记录见 CHANGELOG.md。如遇存档或显示问题，可切换窗口模式或改读自动存档。",
-    "世界观\n\n完美民主共和国，旧称赤旌劳动者共和国。临镜市，铅字巷，铁炉街，蓝杉塔，恒光机电，微光智能，临镜七中。故事从二〇一七年六月的一次统选考开始。\n\n说明\n\n《旧名字》讲述一个关于名字、工牌、铅字与记忆的故事。请留意每一个名字。\n\n免责声明\n\n本故事纯属虚构，与现实中一切人物、团体、事件无关。如有雷同，纯属巧合。"
+    "制作与许可\n\n《旧名字》v0.2.22。Copyright (c) 2026-2027 te-cl。程序源码采用 GNU AGPL-3.0，许可全文见随包 LICENSE。剧本、立绘、背景与界面为原创；立绘与背景由 C++ 代码实时绘制。字体为系统宋体，音效由程序合成；配乐录音来源见 THIRD_PARTY.md，仅供内部试听。\n\n版本与反馈\n\n更新记录见 CHANGELOG.md。如遇存档或显示问题，可切换窗口模式或改读自动存档。",
+    "世界观\n\n完美民主共和国，旧称赤旌劳动者共和国。临镜市，铅字巷，铁炉街，蓝杉塔，恒光机电，微光智能，临镜七中。故事从二〇一七年六月的一次统选考开始。\n\n说明\n\n请不要局限于游戏。不妨稍稍关注现实。\n\n免责声明\n\n本故事纯属虚构，与现实中一切人物、团体、事件无关。如有雷同，纯属巧合。本作不代表作者或任何人及组织的政治立场等一切观点态度。"
 };
 
 void OnRender::draw_help(Game& g, Surface& s) {
@@ -1454,18 +1667,36 @@ void OnRender::draw_help(Game& g, Surface& s) {
 }
 
 // ===================== 章节阅读 =====================
+static int chapter_route_kind(const std::string& id) {
+    if (id == "ch04w" || id == "ch05w" || id == "ch06w" || id == "ch07w") return 1; // 工人路线
+    if (id == "ch04c" || id == "ch05c" || id == "ch06c" || id == "ch07c_success" || id == "ch07c_fail") return 2; // 资本路线
+    return 0;
+}
+
 void OnRender::draw_chapters(Game& g, Surface& s) {
     text8(s, 18, 8, "章节阅读", RGB(230, 204, 148), FONT_SMALL, true);
+    // 图例：红为工人路线，蓝为资本路线
+    fill(s, 318, 12, 10, 10, RGB(196, 48, 42));
+    art::draw_text(s, 334, 12, u8_to_w("工人路线"), RGB(244, 166, 148), FONT_TINY, true);
+    fill(s, 394, 12, 10, 10, RGB(56, 112, 214));
+    art::draw_text(s, 410, 12, u8_to_w("资本路线"), RGB(158, 196, 255), FONT_TINY, true);
     int n = (int)g.data_.chapter_order.size();
     for (int i = 0; i < n && i < 18; ++i) {
         int col = i / 9, row = i % 9;
-        int x = 28 + col * 224, y = 38 + row * 23;
+        int x = 30 + col * 224, y = 38 + row * 23;
         bool sel = (g.chapter_sel_ == i);
-        if (sel) {
-            fill(s, x - 6, y - 2, 212, 21, RGB(42, 33, 22));
-            fill(s, x - 6, y - 2, 3, 21, RGB(220, 182, 110));
-        }
         std::string id = g.data_.chapter_order[i];
+        int rk = chapter_route_kind(id);
+        DWORD bar = rk == 1 ? RGB(204, 54, 46) : (rk == 2 ? RGB(58, 116, 220) : RGB(110, 96, 74));
+        DWORD bg = rk == 1 ? RGB(54, 20, 20) : (rk == 2 ? RGB(16, 28, 58) : RGB(42, 33, 22));
+        DWORD txt = rk == 1 ? RGB(255, 176, 156) : (rk == 2 ? RGB(152, 194, 255) : RGB(224, 216, 198));
+        if (sel) {
+            fill(s, x - 16, y - 2, 210, 21, bg);
+            fill(s, x - 16, y - 2, 3, 21, bar);
+            txt = rk == 1 ? RGB(255, 222, 204) : (rk == 2 ? RGB(214, 232, 255) : RGB(255, 232, 174));
+        } else if (rk != 0) {
+            fill(s, x - 8, y + 2, 3, 15, bar);
+        }
         std::string label = id;
         std::map<std::string, int>::const_iterator it = g.data_.chapters.find(id);
         if (it != g.data_.chapters.end()) {
@@ -1473,47 +1704,106 @@ void OnRender::draw_chapters(Game& g, Surface& s) {
             if (c.args.size() > 2) label = c.args[1] + "  " + c.args[2];
             else if (c.args.size() > 1) label = c.args[1];
         }
-        art::draw_text(s, x, y, clip8(s, label, FONT_SMALL, 206), sel ? RGB(255, 232, 174) : RGB(224, 216, 198), FONT_SMALL, true);
+        art::draw_text(s, x, y, clip8(s, label, FONT_SMALL, 198), txt, FONT_SMALL, true);
     }
-    text_center(s, 240, 251, "章节可自由选择。直接进入的章节无法存档，可点亮结局。", RGB(168, 158, 138), FONT_TINY, false);
+    text_center(s, 240, 251, "红色为工人路线，蓝色为资本路线。章节可自由选择，直接进入的章节无法存档，可点亮结局。", RGB(168, 158, 138), FONT_TINY, false);
 }
 
 // ===================== 结局结果 =====================
+static const char* kManifestoParas[] = {
+    "全世界无产者，联合起来！",
+    "《共产党宣言》",
+    "一个幽灵，共产主义的幽灵，在欧洲游荡。为了对这个幽灵进行神圣的围剿，旧欧洲的一切势力，教皇和沙皇、梅特涅和基佐、法国的激进派和德国的警察，都联合起来了。",
+    "至今一切社会的历史都是阶级斗争的历史。",
+    "自由民和奴隶、贵族和平民、领主和农奴、行会师傅和帮工，一句话，压迫者和被压迫者，始终处于相互对立的地位，进行不断的、有时隐蔽有时公开的斗争，而每一次斗争的结局都是整个社会受到革命改造或者斗争的各阶级同归于尽。",
+    "从封建社会的灭亡中产生出来的现代资产阶级社会并没有消灭阶级对立。它只是用新的阶级、新的压迫条件、新的斗争形式代替了旧的。",
+    "资产阶级在历史上曾经起过非常革命的作用。",
+    "资产阶级在它已经取得了统治的地方把一切封建的、宗法的和田园诗般的关系都破坏了。它无情地撕碎那些把人们束缚于天然尊长的形形色色的封建羁绊。",
+    "资产阶级撕下了罩在家庭关系上的温情脉脉的面纱，把这种关系变成了纯粹的金钱关系。",
+    "资产阶级的生产关系和交换关系，资产阶级的所有制关系，这个曾经仿佛用法术创造了如此庞大的生产资料和交换手段的现代资产阶级社会，现在像一个魔法师一样不能再支配自己用法术呼唤出来的魔鬼了。",
+    "过去的一切运动都是少数人的或者为少数人谋利益的运动。无产阶级的运动是绝大多数人的、为绝大多数人谋利益的独立的运动。",
+    "代替那存在着阶级和阶级对立的资产阶级旧社会的，将是这样一个联合体，在那里，每个人的自由发展是一切人的自由发展的条件。",
+    "共产党人不屑于隐瞒自己的观点和意图。他们公开宣布：他们的目的只有用暴力推翻全部现存的社会制度才能达到。让统治阶级在共产主义革命面前发抖吧。无产者在这个革命中失去的只是锁链。他们获得的将是整个世界。",
+    "全世界无产者，联合起来！"
+};
+
+static void build_manifesto_lines(Surface& s, std::vector<std::wstring>& lines, std::vector<bool>& heading) {
+    lines.clear(); heading.clear();
+    int npara = (int)(sizeof(kManifestoParas) / sizeof(kManifestoParas[0]));
+    for (int i = 0; i < npara; ++i) {
+        std::wstring w = u8_to_w(kManifestoParas[i]);
+        if (i == 0 || i == 1) {
+            lines.push_back(w); heading.push_back(true);
+        } else {
+            OnTextLayout lay;
+            on_layout_build(s, w, FONT_SMALL, 420, 20, lay);
+            for (size_t k = 0; k < lay.lines.size(); ++k) { lines.push_back(lay.lines[k]); heading.push_back(false); }
+        }
+        lines.push_back(L""); heading.push_back(false);
+    }
+}
+
 void OnRender::draw_ending_result(Game& g, Surface& s) {
-    draw_backdrop(s, g.now_);
-    // 暖色晨光
-    for (int y = 120; y < 270; ++y) fill_a(s, 0, y, 480, 1, RGB(120, 52, 32), (y - 120) / 3);
-    oldname_art::draw_oldflag(s, 204, 86, 72, 48, g.now_);
-    text_center(s, 240, 32, "主要结局", RGB(214, 176, 104), FONT_TINY, true);
+    fill(s, 0, 0, 480, 270, RGB(6, 7, 10));
+    fill(s, 0, 0, 240, 3, RGB(156, 28, 26));
+    fill(s, 240, 0, 240, 3, RGB(42, 96, 188));
+    text_center(s, 240, 9, "主要结局", RGB(214, 182, 120), FONT_TINY, true);
     {
-        OnTextLayout lay;
-        on_layout_build(s, u8_to_w(g.ending_title_), FONT_TITLE, 400, 2, lay);
-        int n = (int)lay.lines.size();
-        for (int i = 0; i < n; ++i) {
-            int w = art::text_width(s, lay.lines[i], FONT_TITLE);
-            art::draw_text(s, (480 - w) / 2, 46 + i * 28, lay.lines[i], RGB(248, 238, 216), FONT_TITLE, true);
+        static std::vector<std::wstring> lines;
+        static std::vector<bool> heading;
+        static bool built = false;
+        if (!built) { build_manifesto_lines(s, lines, heading); built = true; }
+        const int line_h = 18;
+        const int view_top = 28, view_bottom = 214;
+        int total_h = (int)lines.size() * line_h;
+        int max_scroll = total_h - (view_bottom - view_top);
+        if (max_scroll < 0) max_scroll = 0;
+        g.ending_scroll_max_ = max_scroll;
+        if (g.ending_scroll_ > max_scroll) g.ending_scroll_ = max_scroll;
+        if (g.ending_scroll_ < 0) g.ending_scroll_ = 0;
+        int base_y = view_top - g.ending_scroll_;
+        int last_drawn = -1;
+        for (size_t i = 0; i < lines.size(); ++i) {
+            int y = base_y + (int)i * line_h;
+            if (y + line_h <= view_top) continue;
+            if (y + 13 > view_bottom) { ++last_drawn; break; }
+            ++last_drawn;
+            if (lines[i].empty()) continue;
+            if (heading[i]) {
+                int w = art::text_width(s, lines[i], FONT_SMALL);
+                art::draw_text(s, (480 - w) / 2, y, lines[i], i == 0 ? RGB(246, 214, 140) : RGB(210, 178, 130), FONT_SMALL, true);
+            } else {
+                art::draw_text(s, 30, y, lines[i], RGB(228, 224, 212), FONT_SMALL, true);
+            }
+        }
+        // 滚动条
+        if (max_scroll > 0) {
+            int track_x = 462, track_y = view_top, track_h = view_bottom - view_top;
+            fill_a(s, track_x, track_y, 2, track_h, RGB(60, 58, 54), 180);
+            int thumb_h = track_h * track_h / total_h;
+            if (thumb_h < 10) thumb_h = 10;
+            int thumb_y = track_y + (track_h - thumb_h) * g.ending_scroll_ / max_scroll;
+            fill(s, track_x, thumb_y, 2, thumb_h, RGB(196, 160, 92));
         }
     }
-    {
-        char buf[64];
-        sprintf(buf, "已点亮 %d / %d", count_unlocked(g), (int)g.data_.endings.size());
-        text_center(s, 240, 148, buf, RGB(230, 214, 180), FONT_SMALL, true);
-    }
+    fill(s, 24, 220, 432, 1, RGB(72, 64, 52));
+    // 底部按钮：返回主菜单 / 读档
     for (int i = 0; i < 2; ++i) {
-        int x = i == 0 ? 96 : 258, y = 186, w = 126, h = 32;
+        int x = i == 0 ? 88 : 248, y = 226, w = 144, h = 32;
         bool sel = (g.ending_result_sel_ == i);
         fill(s, x, y, w, h, sel ? RGB(48, 36, 22) : RGB(16, 16, 22));
         frame(s, x, y, w, h, sel ? RGB(244, 208, 140) : RGB(90, 78, 58));
         if (sel) fill(s, x, y, 3, h, RGB(220, 182, 110));
-        text_center(s, x + w / 2, y + 10, i == 0 ? "回到标题" : "结局统计", sel ? RGB(255, 236, 184) : RGB(214, 204, 186), FONT_SMALL, true);
+        text_center(s, x + w / 2, y + 10, i == 0 ? "返回主菜单" : "读档", sel ? RGB(255, 236, 184) : RGB(214, 204, 186), FONT_SMALL, true);
     }
 }
 
 // ===================== 回顾 =====================
 void OnRender::draw_backlog(Game& g, Surface& s) {
-    text8(s, 20, 10, "回顾", RGB(230, 204, 148), FONT_SMALL, true);
-    fill_a(s, 14, 34, 452, 222, RGB(8, 10, 14), 220);
-    frame(s, 14, 34, 452, 222, RGB(78, 68, 54));
+    text8(s, 20, 9, "回顾", RGB(230, 204, 148), FONT_SMALL, true);
+    text_right(s, 460, 11, "滚轮或 ↑↓ 滚动", RGB(138, 130, 114), FONT_TINY, false);
+    fill_a(s, 14, 32, 452, 226, RGB(8, 10, 14), 220);
+    frame(s, 14, 32, 452, 226, RGB(78, 68, 54));
     std::vector<std::wstring> lines;
     std::vector<DWORD> cols;
     for (size_t i = 0; i < g.backlog_.size(); ++i) {
@@ -1522,20 +1812,25 @@ void OnRender::draw_backlog(Game& g, Surface& s) {
         if (!it.name.empty()) full = it.name + L"  " + it.text;
         else full = it.text;
         OnTextLayout lay;
-        on_layout_build(s, full, FONT_TINY, 420, 3, lay);
+        on_layout_build(s, full, FONT_SMALL, 420, 3, lay);
         for (size_t k = 0; k < lay.lines.size(); ++k) { lines.push_back(lay.lines[k]); cols.push_back(it.color); }
         lines.push_back(L""); cols.push_back(0);
     }
     int total = (int)lines.size();
-    int visible = 15;
+    int visible = 11;
+    int step = 19;
+    int maxs = total - visible;
+    if (maxs < 0) maxs = 0;
+    if (g.backlog_scroll_ > maxs) g.backlog_scroll_ = maxs;
+    if (g.backlog_scroll_ < 0) g.backlog_scroll_ = 0;
     int start = total - visible - g.backlog_scroll_;
     if (start < 0) start = 0;
-    int y = 42;
+    int y = 40;
     for (int i = start; i < total && i < start + visible; ++i) {
-        if (!lines[i].empty()) art::draw_text(s, 28, y, lines[i], cols[i] ? cols[i] : RGB(220, 214, 200), FONT_TINY, true);
-        y += 14;
+        if (!lines[i].empty()) art::draw_text(s, 28, y, lines[i], cols[i] ? cols[i] : RGB(224, 218, 204), FONT_SMALL, true);
+        y += step;
     }
-    if (total == 0) text_center(s, 240, 130, "还没有可回顾的台词。", RGB(140, 134, 120), FONT_SMALL, false);
+    if (total == 0) text_center(s, 240, 132, "还没有可回顾的台词。", RGB(150, 144, 128), FONT_SMALL, false);
 }
 
 // ===================== 错误 =====================

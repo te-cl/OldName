@@ -1,4 +1,4 @@
-# 《旧名字》0.2.21 第三方组件与素材说明
+# 《旧名字》0.2.22 第三方组件与素材说明
 
 本文件列出发行包中使用的第三方组件、字体、音频与工具，以及各自的许可状态。游戏画面、正文与结局不显示下列真实曲名、演奏者与来源名，这些信息只出现在许可与来源文档中。
 
@@ -56,7 +56,7 @@ T13 的备选录音没有打进发行包。T15 的词曲已进入公有领域，
 
 这些工具只在构建机上使用，不进入运行包与安装包，安装程序内嵌的 NSIS 运行时存根除外。
 
-- NSIS 3.13，用于生成安装包 `OldName-0.2.21-setup.exe`。NSIS 主体、插件与脚本采用 zlib/libpng 许可，bzip2 模块采用 bzip2 许可，LZMA 模块采用 Common Public License 1.0。完整许可文本见 NSIS 发行包内的 `COPYING`，源码包保留了 `installer/NSIS_LICENSE.txt`。
+- NSIS 3.13，用于生成安装包 `OldName-0.2.22-setup.exe`。NSIS 主体、插件与脚本采用 zlib/libpng 许可，bzip2 模块采用 bzip2 许可，LZMA 模块采用 Common Public License 1.0。完整许可文本见 NSIS 发行包内的 `COPYING`，源码包保留了 `installer/NSIS_LICENSE.txt`。
 - MinGW-w64 i686（GCC 15.3.0）与 GNU Binutils，用于编译与链接 exe。
 - Python 3.11 及标准库，用于数据转换、打包与安装测试。Pillow 只在重新导出参考立绘时使用。Python 与 Pillow 没有打进任何发行包。
 

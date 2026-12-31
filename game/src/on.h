@@ -285,6 +285,7 @@ private:
     int pz_wrong_count_;
     std::vector<std::wstring> pz_feedback_lines_;
     std::vector<int> pz_row_y_, pz_row_h_;
+    int pz_scroll_, pz_content_h_;
     DWORD pz_feedback_at_;
 
     // 标题/菜单
@@ -305,6 +306,9 @@ private:
     int settings_sel_;
     int help_page_;
     int ending_result_sel_;
+    int ending_scroll_;
+    DWORD ending_scroll_at_;
+    int ending_scroll_max_;
     int chapter_sel_;
     int toast_until_;
     std::wstring toast_;
@@ -350,6 +354,7 @@ private:
     bool option_enabled(int i) const;
     int next_enabled_choice(int from, int dir) const;
     void enter_puzzle(int idx);
+    void pz_ensure_visible();
     void submit_puzzle();
     void continue_puzzle();
     void enter_ending_card(int idx, int kind, const std::string& id, const std::string& title);

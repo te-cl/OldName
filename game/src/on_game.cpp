@@ -56,10 +56,10 @@ Game::Game()
       flash_dur_(0), fade_active_(false), fade_start_(0), fade_dur_(0), fade_from_(0), fade_to_(0),
       black_alpha_(0), auto_mode_(false), skip_mode_(false), ctrl_held_(false), auto_at_(0),
       skip_at_(0), was_done_(false), choice_sel_(0), choice_prompt_lines_(0), pz_(0), pz_sel_(0),
-      pz_state_(0), pz_wrong_count_(0), pz_feedback_at_(0), title_sel_(0), has_continue_(false),
+      pz_state_(0), pz_wrong_count_(0), pz_scroll_(0), pz_content_h_(0), pz_feedback_at_(0), title_sel_(0), has_continue_(false),
       menu_sel_(0), menu_prev_(SCR_STORY), sub_from_menu_(0), load_page_(0), load_sel_(0),
       save_page_(0), save_sel_(0), confirm_slot_(-1), auto_valid_(false), settings_sel_(0),
-      help_page_(0), ending_result_sel_(0), chapter_sel_(0), toast_until_(0), has_saves_cache_(false),
+      help_page_(0), ending_result_sel_(0), ending_scroll_(0), ending_scroll_at_(0), ending_scroll_max_(0), chapter_sel_(0), toast_until_(0), has_saves_cache_(false),
       set_fullscreen_(1), set_text_speed_(3), set_auto_speed_(1), set_music_(70), set_sfx_(70),
       set_shake_(1), set_flash_(1) {
     name_ = kDefaultName;
@@ -596,6 +596,7 @@ void Game::apply_save(const OnSave& s) {
     confirm_slot_ = -1;
     backlog_.clear();
     backlog_scroll_ = 0;
+    ending_scroll_ = 0; ending_scroll_max_ = 0;
     toast_until_ = 0;
     if (pc_ < 0 || pc_ >= (int)data_.cmds.size()) { go_title(); return; }
     const OnCmd& c = data_.cmds[pc_];
@@ -750,7 +751,7 @@ void Game::activate_menu(int item) {
 
 void Game::activate_ending_result(int item) {
     if (item == 0) go_title();
-    else if (item == 1) open_endings();
+    else if (item == 1) open_load(false);
 }
 void Game::activate_result(int item) { activate_ending_result(item); }
 void Game::activate_ending_card() { advance(); }
@@ -834,7 +835,7 @@ void Game::start_new_game() {
     waiting_ = false;
     confirm_slot_ = -1;
     toast_until_ = 0;
-    disc_text_ = W("本故事纯属虚构，与现实中一切人物、团体、事件无关。如有雷同，纯属巧合。");
+    disc_text_ = W("本故事纯属虚构，与现实中一切人物、团体、事件无关。如有雷同，纯属巧合。本作不代表作者或任何人及组织的政治立场等一切观点态度。");
     pc_ = 0;
     if (!data_.cmds.empty()) {
         const OnCmd& c0 = data_.cmds[0];
@@ -1162,24 +1163,45 @@ void Game::enter_puzzle(int idx) {
     pz_feedback_at_ = 0;
     pz_row_y_.clear();
     pz_row_h_.clear();
+    pz_scroll_ = 0;
     {
-        int y = 124;
+        // 选项改用 12px 正文，行高 17px；总高度超过可视区时由 pz_scroll_ 滚动。
+        int y = 0;
         for (size_t i = 0; i < pz_->options.size(); ++i) {
             OnTextLayout lay;
-            on_layout_build(frame_, replace_name(pz_->options[i]), FONT_TINY, 388, 2, lay);
+            on_layout_build(frame_, replace_name(pz_->options[i]), FONT_SMALL, 368, 3, lay);
             int n = (int)lay.lines.size();
-            if (n > 2) n = 2;
+            if (n > 3) n = 3;
             if (n < 1) n = 1;
-            int h = n * 12 + 6;
+            int h = n * 17 + 9;
             pz_row_y_.push_back(y);
             pz_row_h_.push_back(h);
             y += h;
         }
+        pz_content_h_ = y;
     }
+    pz_ensure_visible();
     if (!reading_mode_ && mode_ == MODE_STORY) write_slot(-1, idx, "");
     waiting_ = false;
     skip_mode_ = false;
     screen_ = SCR_PUZZLE;
+}
+
+void Game::pz_ensure_visible() {
+    const int view_h = 122; // 与 draw_puzzle 的选项可视区一致
+    if (pz_content_h_ <= view_h) { pz_scroll_ = 0; return; }
+    int sel = pz_sel_;
+    if (sel < 0) sel = 0;
+    if (sel >= (int)pz_row_y_.size()) sel = (int)pz_row_y_.size() - 1;
+    if (sel >= 0) {
+        int top = pz_row_y_[sel];
+        int bottom = top + pz_row_h_[sel];
+        if (top < pz_scroll_) pz_scroll_ = top;
+        if (bottom > pz_scroll_ + view_h) pz_scroll_ = bottom - view_h;
+    }
+    int maxs = pz_content_h_ - view_h;
+    if (pz_scroll_ > maxs) pz_scroll_ = maxs;
+    if (pz_scroll_ < 0) pz_scroll_ = 0;
 }
 
 void Game::submit_puzzle() {
@@ -1269,6 +1291,9 @@ void Game::finish_ending() {
     waiting_ = false;
     nav_stack_.clear();
     ending_result_sel_ = 0;
+    ending_scroll_ = 0;
+    ending_scroll_at_ = now_;
+    ending_scroll_max_ = 900;
     screen_ = SCR_ENDING_RESULT;
 }
 
@@ -1489,6 +1514,13 @@ void Game::tick(DWORD now) {
         playtime_ms_ += (int)dt;
     }
     audio::tick();
+    if (screen_ == SCR_ENDING_RESULT && ending_scroll_ < ending_scroll_max_) {
+        // 主要结局后的《共产党宣言》自动缓慢上滚，滚轮可手动快进。
+        int step = (int)(dt * 15 / 1000);
+        if (step < 0) step = 0;
+        ending_scroll_ += step;
+        if (ending_scroll_ > ending_scroll_max_) ending_scroll_ = ending_scroll_max_;
+    }
     if (screen_ == SCR_CHAPTER && now_ - card_start_ >= 1600) {
         advance();
         return;
@@ -1574,7 +1606,11 @@ void Game::on_wheel(int delta) {
         choice_sel_ = next_enabled_choice(choice_sel_, -d);
     } else if (screen_ == SCR_PUZZLE && pz_ && pz_state_ != 2) {
         int n = (int)pz_->options.size();
-        if (n > 0) pz_sel_ = (pz_sel_ - d + n) % n;
+        if (n > 0) { pz_sel_ = (pz_sel_ - d + n) % n; pz_ensure_visible(); }
+    } else if (screen_ == SCR_ENDING_RESULT) {
+        ending_scroll_ += d * 22;
+        if (ending_scroll_ > ending_scroll_max_) ending_scroll_ = ending_scroll_max_;
+        if (ending_scroll_ < 0) ending_scroll_ = 0;
     } else if (screen_ == SCR_HELP) {
         if (d > 0) { if (help_page_ > 0) --help_page_; }
         else { if (help_page_ + 1 < ON_HELP_PAGES) ++help_page_; }
@@ -1690,8 +1726,8 @@ void Game::key_puzzle(int vk) {
         if (vk == VK_RETURN || vk == VK_SPACE) { pz_state_ = 0; pz_feedback_at_ = 0; }
         return;
     }
-    if (vk == VK_UP || vk == 'W') pz_sel_ = (pz_sel_ + n - 1) % n;
-    else if (vk == VK_DOWN || vk == 'S') pz_sel_ = (pz_sel_ + 1) % n;
+    if (vk == VK_UP || vk == 'W') { pz_sel_ = (pz_sel_ + n - 1) % n; pz_ensure_visible(); }
+    else if (vk == VK_DOWN || vk == 'S') { pz_sel_ = (pz_sel_ + 1) % n; pz_ensure_visible(); }
     else if (vk >= '1' && vk <= '4') {
         int i = vk - '1';
         if (i >= 0 && i < n) { pz_sel_ = i; submit_puzzle(); }
@@ -1856,11 +1892,11 @@ int Game::backlog_max_scroll() {
         const BacklogItem& it = backlog_[i];
         std::wstring full = it.name.empty() ? it.text : (it.name + L"  " + it.text);
         OnTextLayout lay;
-        on_layout_build(frame_, full, FONT_TINY, 420, 3, lay);
+        on_layout_build(frame_, full, FONT_SMALL, 420, 3, lay);
         int n = (int)lay.lines.size();
         total += (n > 0 ? n : 1) + 1;
     }
-    int maxs = total - 15;
+    int maxs = total - 11;
     return maxs > 0 ? maxs : 0;
 }
 
@@ -1903,9 +1939,13 @@ void Game::mouse_puzzle(int x, int y) {
     if (!pz_) return;
     if (pz_state_ == 2) { continue_puzzle(); return; }
     if (pz_state_ == 1) { pz_state_ = 0; pz_feedback_at_ = 0; return; }
+    const int view_top = 126, view_bottom = 248;
+    if (y < view_top || y >= view_bottom) return;
     for (int i = 0; i < (int)pz_row_y_.size(); ++i) {
-        if (y >= pz_row_y_[i] && y < pz_row_y_[i] + pz_row_h_[i]) {
+        int ry = view_top + pz_row_y_[i] - pz_scroll_;
+        if (y >= ry && y < ry + pz_row_h_[i]) {
             pz_sel_ = i;
+            pz_ensure_visible();
             submit_puzzle();
             return;
         }
@@ -2124,7 +2164,7 @@ void Game::debug_state(const std::string& state) {
         return;
     }
     if (state == "disclaimer") {
-        disc_text_ = W("本故事纯属虚构，与现实中一切人物、团体、事件无关。如有雷同，纯属巧合。");
+        disc_text_ = W("本故事纯属虚构，与现实中一切人物、团体、事件无关。如有雷同，纯属巧合。本作不代表作者或任何人及组织的政治立场等一切观点态度。");
         screen_ = SCR_DISCLAIMER;
         return;
     }

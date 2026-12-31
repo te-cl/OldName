@@ -4,25 +4,30 @@ import android.app.Activity;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
+import android.widget.FrameLayout;
+import android.widget.TextView;
 
 /**
  * 《旧名字》Android 原生版。
  * 画面由 C++ 引擎在 480x270 画布上绘制后等比放大到 SurfaceView；
- * 不申请网络与存储权限，剧本与配乐随包解包到应用私有目录。
+ * 不申请网络与存储权限，文本数据首次启动时解包到应用私有目录，配乐直接读取 APK 资产。
  */
 public class MainActivity extends Activity implements SurfaceHolder.Callback {
     private GameView view;
+    private TextView loadingView;
     private Thread initThread;
     private Thread renderThread;
     private volatile boolean running = false;
     private volatile boolean ready = false;
     private volatile boolean hasSurface = false;
+    private volatile boolean firstFrameShown = false;
     private long lastBack = 0L;
     private float downX = 0f, downY = 0f;
 
@@ -69,8 +74,23 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             getWindow().setAttributes(lp);
         }
+        NativeAudio.attach(this);
+
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(0xFF05070A);
         view = new GameView(this);
-        setContentView(view);
+        root.addView(view, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+
+        loadingView = new TextView(this);
+        loadingView.setText("旧名字\n正在载入");
+        loadingView.setTextColor(0xFFE6D8BA);
+        loadingView.setTextSize(20f);
+        loadingView.setGravity(Gravity.CENTER);
+        loadingView.setBackgroundColor(0xFF05070A);
+        root.addView(loadingView, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        setContentView(root);
         applyImmersive();
 
         running = true;
@@ -81,6 +101,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                     NativeBridge.nativeInit(getAssets(), getFilesDir().getAbsolutePath());
                 } catch (Throwable t) {
                     android.util.Log.e("OldName", "nativeInit failed", t);
+                    showLoadError("载入失败，请重新打开应用。");
                 }
                 ready = true;
             }
@@ -95,6 +116,15 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                     if (ready && hasSurface) {
                         try {
                             NativeBridge.nativeFrame();
+                            if (!firstFrameShown) {
+                                firstFrameShown = true;
+                                runOnUiThread(new Runnable() {
+                                    @Override
+                                    public void run() {
+                                        if (loadingView != null) loadingView.setVisibility(View.GONE);
+                                    }
+                                });
+                            }
                         } catch (Throwable t) {
                             android.util.Log.e("OldName", "frame failed", t);
                         }
@@ -110,6 +140,18 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             }
         }, "OldNameRender");
         renderThread.start();
+    }
+
+    private void showLoadError(final String msg) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (loadingView != null) {
+                    loadingView.setText("旧名字\n" + msg);
+                    loadingView.setVisibility(View.VISIBLE);
+                }
+            }
+        });
     }
 
     private void applyImmersive() {
@@ -155,7 +197,6 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             try { handled = NativeBridge.nativeBack(); } catch (Throwable ignored) { handled = 1; }
         }
         if (handled == 0) {
-            // 标题页：连续两次返回退出
             if (now - lastBack < 1500L) {
                 finish();
                 return;

@@ -26,6 +26,11 @@ static int g_win_w = 0, g_win_h = 0;       // SurfaceView 尺寸
 static int g_view_ox = 0, g_view_oy = 0, g_view_dw = 0, g_view_dh = 0; // 最近一次呈现的画面区域
 static std::string g_root_dir;
 
+// NativeAudio 的类引用与方法 ID 在 JNI_OnLoad 里按加载类的 ClassLoader 解析并缓存；
+// 原生线程 AttachCurrentThread 后直接 FindClass 可能找不到应用类。
+static jclass g_audio_cls = NULL;
+static jmethodID g_m_play = NULL, g_m_stop = NULL, g_m_vol = NULL, g_m_pause = NULL, g_m_resume = NULL, g_m_playing = NULL, g_m_sfx = NULL;
+
 static JNIEnv* jenv() {
     if (!g_vm) return NULL;
     JNIEnv* env = NULL;
@@ -90,10 +95,9 @@ static bool extract_assets(JNIEnv* env, jobject asset_mgr_obj, const std::string
     std::string have = read_file(marker_path.c_str());
     if (!want.empty() && want == have && file_exists(join_path(data_dst, "story.rt").c_str())) return true;
     ensure_dir(data_dst);
+    // 只解包不足 1MB 的文本数据与点阵字体。配乐以未压缩资产形式留在 APK 内，
+    // 由 MediaPlayer 通过 AssetFileDescriptor 直接播放，避免首次启动复制上百 MB 造成黑屏。
     extract_dir(mgr, "data", data_dst);
-    // AAssetDir 只列出文件，不返回子目录；配乐目录单独递归一次。
-    ensure_dir(join_path(data_dst, "music"));
-    extract_dir(mgr, "data/music", join_path(data_dst, "music"));
     // 首次解包后 version.tag 才存在，此时再读取并写入版本标记，避免每次启动重复解包。
     want = read_file(join_path(data_dst, "version.tag").c_str());
     if (!want.empty()) write_marker(marker_path, want);
@@ -144,80 +148,116 @@ static void present(Surface& s) {
 }
 
 // ===================== 音频桥（由 audio.cpp 的非 Windows 分支调用） =====================
-static void call_audio_static(const char* name, const char* sig, jvalue* args) {
-    JNIEnv* env = jenv();
-    if (!env) return;
+static jclass audio_class(JNIEnv* env) {
+    if (g_audio_cls) return g_audio_cls;
     jclass cls = env->FindClass("com/oldname/vn/NativeAudio");
-    if (!cls) { env->ExceptionClear(); return; }
-    jmethodID mid = env->GetStaticMethodID(cls, name, sig);
-    if (mid) env->CallStaticVoidMethodA(cls, mid, args);
-    if (env->ExceptionCheck()) env->ExceptionClear();
-    env->DeleteLocalRef(cls);
+    if (!cls) { env->ExceptionClear(); return NULL; }
+    return cls;
 }
 
 extern "C" {
 void on_android_bgm_play(const char* path, int vol) {
     JNIEnv* env = jenv();
     if (!env) return;
-    jclass cls = env->FindClass("com/oldname/vn/NativeAudio");
-    if (!cls) { env->ExceptionClear(); return; }
-    jmethodID mid = env->GetStaticMethodID(cls, "playBgm", "(Ljava/lang/String;I)V");
+    jclass cls = audio_class(env);
+    if (!cls) return;
+    jmethodID mid = g_m_play ? g_m_play : env->GetStaticMethodID(cls, "playBgm", "(Ljava/lang/String;I)V");
     if (mid) {
-        jstring js = env->NewStringUTF(path);
         jvalue args[2];
-        args[0].l = js; args[1].i = vol;
+        args[0].l = env->NewStringUTF(path);
+        args[1].i = vol;
         env->CallStaticVoidMethodA(cls, mid, args);
-        env->DeleteLocalRef(js);
+        env->DeleteLocalRef(args[0].l);
     }
     if (env->ExceptionCheck()) env->ExceptionClear();
-    env->DeleteLocalRef(cls);
+    if (!g_audio_cls) env->DeleteLocalRef(cls);
 }
 
-void on_android_bgm_stop() { jvalue a[1]; call_audio_static("stopBgm", "()V", a); }
-void on_android_bgm_pause() { jvalue a[1]; call_audio_static("pauseBgm", "()V", a); }
-void on_android_bgm_resume() { jvalue a[1]; call_audio_static("resumeBgm", "()V", a); }
+void on_android_bgm_stop() {
+    JNIEnv* env = jenv(); if (!env) return;
+    jclass cls = audio_class(env); if (!cls) return;
+    jmethodID mid = g_m_stop ? g_m_stop : env->GetStaticMethodID(cls, "stopBgm", "()V");
+    if (mid) env->CallStaticVoidMethod(cls, mid);
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    if (!g_audio_cls) env->DeleteLocalRef(cls);
+}
+
+void on_android_bgm_pause() {
+    JNIEnv* env = jenv(); if (!env) return;
+    jclass cls = audio_class(env); if (!cls) return;
+    jmethodID mid = g_m_pause ? g_m_pause : env->GetStaticMethodID(cls, "pauseBgm", "()V");
+    if (mid) env->CallStaticVoidMethod(cls, mid);
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    if (!g_audio_cls) env->DeleteLocalRef(cls);
+}
+
+void on_android_bgm_resume() {
+    JNIEnv* env = jenv(); if (!env) return;
+    jclass cls = audio_class(env); if (!cls) return;
+    jmethodID mid = g_m_resume ? g_m_resume : env->GetStaticMethodID(cls, "resumeBgm", "()V");
+    if (mid) env->CallStaticVoidMethod(cls, mid);
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    if (!g_audio_cls) env->DeleteLocalRef(cls);
+}
 
 void on_android_bgm_volume(int vol) {
-    jvalue a[1]; a[0].i = vol;
-    call_audio_static("setBgmVolume", "(I)V", a);
+    JNIEnv* env = jenv(); if (!env) return;
+    jclass cls = audio_class(env); if (!cls) return;
+    jmethodID mid = g_m_vol ? g_m_vol : env->GetStaticMethodID(cls, "setBgmVolume", "(I)V");
+    if (mid) { jvalue a[1]; a[0].i = vol; env->CallStaticVoidMethodA(cls, mid, a); }
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    if (!g_audio_cls) env->DeleteLocalRef(cls);
 }
 
 int on_android_bgm_playing() {
-    JNIEnv* env = jenv();
-    if (!env) return 0;
-    jclass cls = env->FindClass("com/oldname/vn/NativeAudio");
-    if (!cls) { env->ExceptionClear(); return 0; }
-    jmethodID mid = env->GetStaticMethodID(cls, "isBgmPlaying", "()Z");
+    JNIEnv* env = jenv(); if (!env) return 0;
+    jclass cls = audio_class(env); if (!cls) return 0;
+    jmethodID mid = g_m_playing ? g_m_playing : env->GetStaticMethodID(cls, "isBgmPlaying", "()Z");
     jboolean r = JNI_FALSE;
     if (mid) r = env->CallStaticBooleanMethod(cls, mid);
     if (env->ExceptionCheck()) { env->ExceptionClear(); r = JNI_FALSE; }
-    env->DeleteLocalRef(cls);
+    if (!g_audio_cls) env->DeleteLocalRef(cls);
     return r == JNI_TRUE ? 1 : 0;
 }
 
 void on_android_sfx_play(const short* pcm, int samples, int rate, int vol) {
-    JNIEnv* env = jenv();
-    if (!env || samples <= 0) return;
-    jclass cls = env->FindClass("com/oldname/vn/NativeAudio");
-    if (!cls) { env->ExceptionClear(); return; }
-    jmethodID mid = env->GetStaticMethodID(cls, "sfx", "([SII)V");
+    JNIEnv* env = jenv(); if (!env || samples <= 0) return;
+    jclass cls = audio_class(env); if (!cls) return;
+    jmethodID mid = g_m_sfx ? g_m_sfx : env->GetStaticMethodID(cls, "sfx", "([SII)V");
     if (mid) {
         jshortArray arr = env->NewShortArray(samples);
         if (arr) {
             env->SetShortArrayRegion(arr, 0, samples, (const jshort*)pcm);
-            jvalue args[3];
-            args[0].l = arr; args[1].i = rate; args[2].i = vol;
+            jvalue args[3]; args[0].l = arr; args[1].i = rate; args[2].i = vol;
             env->CallStaticVoidMethodA(cls, mid, args);
             env->DeleteLocalRef(arr);
         }
     }
     if (env->ExceptionCheck()) env->ExceptionClear();
-    env->DeleteLocalRef(cls);
+    if (!g_audio_cls) env->DeleteLocalRef(cls);
 }
 
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
     (void)reserved;
     g_vm = vm;
+    JNIEnv* env = NULL;
+    if (vm->GetEnv((void**)&env, JNI_VERSION_1_6) == JNI_OK && env) {
+        jclass local = env->FindClass("com/oldname/vn/NativeAudio");
+        if (local) {
+            g_audio_cls = (jclass)env->NewGlobalRef(local);
+            g_m_play = env->GetStaticMethodID(local, "playBgm", "(Ljava/lang/String;I)V");
+            g_m_stop = env->GetStaticMethodID(local, "stopBgm", "()V");
+            g_m_vol = env->GetStaticMethodID(local, "setBgmVolume", "(I)V");
+            g_m_pause = env->GetStaticMethodID(local, "pauseBgm", "()V");
+            g_m_resume = env->GetStaticMethodID(local, "resumeBgm", "()V");
+            g_m_playing = env->GetStaticMethodID(local, "isBgmPlaying", "()Z");
+            g_m_sfx = env->GetStaticMethodID(local, "sfx", "([SII)V");
+            if (env->ExceptionCheck()) env->ExceptionClear();
+            env->DeleteLocalRef(local);
+        } else {
+            env->ExceptionClear();
+        }
+    }
     return JNI_VERSION_1_6;
 }
 

@@ -193,8 +193,10 @@ void set_mood(const std::string& mood_in) {
     on_android_bgm_stop();
     g_mood = mood;
     if (mood == "none") return;
-    std::string path = join_path(join_path(data_dir(), "music"), mood + ".mp3");
-    if (file_exists(path.c_str()) && !g_paused) on_android_bgm_play(path.c_str(), g_music_vol);
+    if (!g_paused) {
+        std::string asset = "data/music/" + mood + ".mp3";
+        on_android_bgm_play(asset.c_str(), g_music_vol);
+    }
 }
 
 void set_music_volume(int v);
@@ -222,8 +224,8 @@ void tick() {
     if (now - last_check < 1500) return;
     last_check = now;
     if (!on_android_bgm_playing()) {
-        std::string path = join_path(join_path(data_dir(), "music"), g_mood + ".mp3");
-        if (file_exists(path.c_str())) on_android_bgm_play(path.c_str(), g_music_vol);
+        std::string asset = "data/music/" + g_mood + ".mp3";
+        on_android_bgm_play(asset.c_str(), g_music_vol);
     }
 }
 

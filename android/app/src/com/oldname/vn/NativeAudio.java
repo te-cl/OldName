@@ -1,37 +1,68 @@
 package com.oldname.vn;
 
+import android.content.Context;
+import android.content.res.AssetFileDescriptor;
 import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioTrack;
 import android.media.MediaPlayer;
 
-/** 原生引擎的音频后端：MediaPlayer 播放配乐，AudioTrack 播放程序合成的音效。 */
+import java.io.File;
+
+/** 原生引擎的音频后端：MediaPlayer 播放配乐资产，AudioTrack 播放程序合成的音效。 */
 public final class NativeAudio {
+    private static Context appCtx;
     private static MediaPlayer bgm;
     private static AudioTrack sfxTrack;
     private static int sfxRate = 0;
     private static boolean paused = false;
-    private static String currentPath = null;
-    private static int currentVol = 70;
+    private static boolean bgmMissing = false;
 
     private NativeAudio() {}
 
+    public static synchronized void attach(Context ctx) {
+        if (ctx != null && appCtx == null) appCtx = ctx.getApplicationContext();
+    }
+
     public static synchronized void playBgm(String path, int vol) {
         stopBgm();
-        currentPath = path;
-        currentVol = vol;
+        bgmMissing = false;
+        float v = Math.max(0f, Math.min(1f, vol / 100f));
         try {
             MediaPlayer mp = new MediaPlayer();
             mp.setAudioStreamType(AudioManager.STREAM_MUSIC);
-            mp.setDataSource(path);
+            boolean set = false;
+            if (appCtx != null) {
+                AssetFileDescriptor afd = null;
+                try {
+                    afd = appCtx.getAssets().openFd(path);
+                    mp.setDataSource(afd.getFileDescriptor(), afd.getStartOffset(), afd.getLength());
+                    set = true;
+                } catch (Throwable ignored) {
+                    set = false;
+                } finally {
+                    if (afd != null) { try { afd.close(); } catch (Throwable ignored) {} }
+                }
+            }
+            if (!set) {
+                File f = new File(path);
+                if (f.exists()) { mp.setDataSource(path); set = true; }
+            }
+            if (!set) {
+                // 无配乐包不包含配乐资产，静默跳过并记住，避免每次 tick 重试。
+                try { mp.release(); } catch (Throwable ignored) {}
+                bgmMissing = true;
+                bgm = null;
+                return;
+            }
             mp.setLooping(true);
-            float v = Math.max(0f, Math.min(1f, vol / 100f));
             mp.setVolume(v, v);
             mp.prepare();
             mp.start();
             bgm = mp;
         } catch (Throwable t) {
             bgm = null;
+            bgmMissing = true;
         }
     }
 
@@ -44,7 +75,6 @@ public final class NativeAudio {
     }
 
     public static synchronized void setBgmVolume(int vol) {
-        currentVol = vol;
         if (bgm != null) {
             try {
                 float v = Math.max(0f, Math.min(1f, vol / 100f));
@@ -68,6 +98,7 @@ public final class NativeAudio {
     }
 
     public static synchronized boolean isBgmPlaying() {
+        if (bgmMissing) return true;
         if (bgm == null) return false;
         try { return bgm.isPlaying(); } catch (Throwable t) { return false; }
     }
@@ -91,8 +122,7 @@ public final class NativeAudio {
             if (sfxTrack.getState() != AudioTrack.STATE_INITIALIZED) return;
             sfxTrack.pause();
             sfxTrack.flush();
-            float v = Math.max(0f, Math.min(1f, vol / 100f));
-            sfxTrack.setVolume(v);
+            sfxTrack.setVolume(Math.max(0f, Math.min(1f, vol / 100f)));
             sfxTrack.write(pcm, 0, pcm.length);
             sfxTrack.play();
         } catch (Throwable ignored) {}

@@ -5,7 +5,21 @@
 (function () {
   'use strict';
 
-  var DISCLAIMER = '本故事纯属虚构，与现实中一切人物、团体、事件无关。如有雷同，纯属巧合。';
+  var MANIFESTO_PARAS = [
+    '一个幽灵，共产主义的幽灵，在欧洲游荡。为了对这个幽灵进行神圣的围剿，旧欧洲的一切势力，教皇和沙皇、梅特涅和基佐、法国的激进派和德国的警察，都联合起来了。',
+    '至今一切社会的历史都是阶级斗争的历史。',
+    '自由民和奴隶、贵族和平民、领主和农奴、行会师傅和帮工，一句话，压迫者和被压迫者，始终处于相互对立的地位，进行不断的、有时隐蔽有时公开的斗争，而每一次斗争的结局都是整个社会受到革命改造或者斗争的各阶级同归于尽。',
+    '从封建社会的灭亡中产生出来的现代资产阶级社会并没有消灭阶级对立。它只是用新的阶级、新的压迫条件、新的斗争形式代替了旧的。',
+    '资产阶级在历史上曾经起过非常革命的作用。',
+    '资产阶级在它已经取得了统治的地方把一切封建的、宗法的和田园诗般的关系都破坏了。它无情地撕碎那些把人们束缚于天然尊长的形形色色的封建羁绊。',
+    '资产阶级撕下了罩在家庭关系上的温情脉脉的面纱，把这种关系变成了纯粹的金钱关系。',
+    '资产阶级的生产关系和交换关系，资产阶级的所有制关系，这个曾经仿佛用法术创造了如此庞大的生产资料和交换手段的现代资产阶级社会，现在像一个魔法师一样不能再支配自己用法术呼唤出来的魔鬼了。',
+    '过去的一切运动都是少数人的或者为少数人谋利益的运动。无产阶级的运动是绝大多数人的、为绝大多数人谋利益的独立的运动。',
+    '代替那存在着阶级和阶级对立的资产阶级旧社会的，将是这样一个联合体，在那里，每个人的自由发展是一切人的自由发展的条件。',
+    '共产党人不屑于隐瞒自己的观点和意图。他们公开宣布：他们的目的只有用暴力推翻全部现存的社会制度才能达到。让统治阶级在共产主义革命面前发抖吧。无产者在这个革命中失去的只是锁链。他们获得的将是整个世界。',
+    '全世界无产者，联合起来！'
+  ];
+  var DISCLAIMER = '本故事纯属虚构，与现实中一切人物、团体、事件无关。如有雷同，纯属巧合。本作不代表作者或任何人及组织的政治立场等一切观点态度。';
   var KEYS = {
     saves: 'oldname.saves.v1',
     progress: 'oldname.progress.v1',
@@ -1064,9 +1078,8 @@
       return '<button class="btn btn-primary" type="button" data-act="end-load">回到读档</button>' +
         '<button class="btn btn-ghost" type="button" data-act="end-title">回到标题</button>';
     }
-    return '<button class="btn btn-gold" type="button" data-act="end-stats">结局统计</button>' +
-      '<button class="btn" type="button" data-act="end-load">回到读档</button>' +
-      '<button class="btn btn-ghost" type="button" data-act="end-title">回到标题</button>';
+    return '<button class="btn btn-primary" type="button" data-act="end-title">返回主菜单</button>' +
+      '<button class="btn btn-ghost" type="button" data-act="end-load">读档</button>';
   }
   function resetEndingUI() {
     var e = S.ending || { id: '', title: '', kind: 'main', lines: [] };
@@ -1102,6 +1115,20 @@
   }
   function showEndingActions() {
     var e = S.ending; if (!e) return;
+    var body = $('#ending-body');
+    if (e.kind !== 'be' && body && !document.getElementById('ending-manifesto')) {
+      var m = document.createElement('div');
+      m.id = 'ending-manifesto';
+      m.className = 'manifesto-block';
+      var h = '<h3>全世界无产者，联合起来！</h3><h4>《共产党宣言》</h4>';
+      MANIFESTO_PARAS.forEach(function (t, i) {
+        var cls = (i === MANIFESTO_PARAS.length - 1) ? ' class="slogan"' : '';
+        h += '<p' + cls + ' style="animation-delay:' + (i * 0.12).toFixed(2) + 's">' + esc(t) + '</p>';
+      });
+      m.innerHTML = h;
+      body.appendChild(m);
+      setTimeout(function () { try { body.scrollTo({ top: body.scrollHeight, behavior: 'smooth' }); } catch (err) { body.scrollTop = body.scrollHeight; } }, 60);
+    }
     var box = $('#ending-actions');
     box.innerHTML = endingActionsHTML(e.kind);
     box.classList.remove('hidden');
@@ -1327,7 +1354,7 @@
       rows += '<button type="button" class="chapter-row' + route + '" data-act="chapter" data-id="' + esc(ch.id) + '">' +
         '<span class="ch-no">' + esc(ch.number) + '</span><span class="ch-title">' + esc(ch.title) + '</span><span class="ch-time">' + esc(ch.time) + '</span></button>';
     });
-    var h = '<div class="chapter-list">' + rows + '</div>';
+    var h = '<div class="chapter-legend"><span class="lg-w"><i></i>工人路线</span><span class="lg-c"><i></i>资本路线</span><span>其余为公共章节</span></div>' + '<div class="chapter-list">' + rows + '</div>';
     return overlayShell('CHAPTERS', '章节选择', h, 'medium');
   }
 

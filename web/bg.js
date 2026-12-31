@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   var W = 960, H = 540;
-  var canvas, ctx, cssW = 0, cssH = 0, dpr = 1, current = 'BG00';
+  var canvas, ctx, cssW = 0, cssH = 0, dpr = 1, current = 'BG00', isTitle = false;
   var RAINY = { BG05: 1, BG08: 1, BG16: 1, BG28: 1, BG29: 1, BG11: 1, BG31: 1, BG32: 1, BG33: 1, BG34: 1, BG35: 1 };
   var TITLE_BG = 'BG28';
 
@@ -1014,6 +1014,115 @@
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(cssW * dpr); canvas.height = Math.round(cssH * dpr);
     paint(current);
+    if (isTitle) paintBloodFloor();
+  }
+
+  // 主菜单下方地面：白色瓷砖底与程序化血迹（血泊、墙根积血、滴流、拖擦、溅点）。
+  function paintBloodFloor() {
+    if (!ctx) return;
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var fy = Math.round(cssH * 0.865), fh = cssH - fy;
+    ctx.beginPath(); ctx.rect(0, fy, cssW, fh); ctx.clip();
+    var grad = ctx.createLinearGradient(0, fy, 0, cssH);
+    grad.addColorStop(0, '#f3f1eb'); grad.addColorStop(1, '#dcdad3');
+    ctx.fillStyle = grad; ctx.fillRect(0, fy, cssW, fh);
+    // 瓷砖缝，错缝排列
+    ctx.strokeStyle = 'rgba(128,126,120,0.38)'; ctx.lineWidth = 1;
+    var tw = Math.max(42, cssW / 17);
+    ctx.beginPath(); ctx.moveTo(0, fy + fh * 0.5); ctx.lineTo(cssW, fy + fh * 0.5); ctx.stroke();
+    for (var x = 0; x < cssW; x += tw) { ctx.beginPath(); ctx.moveTo(x + 0.5, fy); ctx.lineTo(x + 0.5, fy + fh * 0.5); ctx.stroke(); }
+    for (var x2 = tw * 0.5; x2 < cssW; x2 += tw) { ctx.beginPath(); ctx.moveTo(x2 + 0.5, fy + fh * 0.5); ctx.lineTo(x2 + 0.5, cssH); ctx.stroke(); }
+    // 墙根阴影
+    var sh = ctx.createLinearGradient(0, fy, 0, fy + fh * 0.12);
+    sh.addColorStop(0, 'rgba(46,38,36,0.55)'); sh.addColorStop(1, 'rgba(46,38,36,0)');
+    ctx.fillStyle = sh; ctx.fillRect(0, fy, cssW, fh * 0.12);
+
+    function blob(cx, cy, rx, ry, wob, phase, fill) {
+      ctx.beginPath();
+      for (var k = 0; k <= 26; ++k) {
+        var a = k / 26 * Math.PI * 2;
+        var r = 1 + wob * Math.sin(a * 3 + phase) * 0.55 + wob * Math.sin(a * 5 + phase * 1.7) * 0.35 + wob * Math.sin(a * 2 + phase * 0.6) * 0.25;
+        var px = cx + Math.cos(a) * rx * r, py = cy + Math.sin(a) * ry * r;
+        if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath(); ctx.fillStyle = fill; ctx.fill();
+    }
+    // 墙根不规则积血
+    ctx.beginPath(); ctx.moveTo(0, fy);
+    for (var wx = 0; wx <= cssW; wx += cssW / 120) {
+      var d = fh * (0.10 + 0.055 * Math.sin(wx / cssW * 21 + 0.4) + 0.04 * Math.sin(wx / cssW * 47 + 2.1) + 0.025 * Math.sin(wx / cssW * 83 + 0.9));
+      ctx.lineTo(wx, fy + Math.max(1, d));
+    }
+    ctx.lineTo(cssW, fy); ctx.closePath();
+    ctx.fillStyle = 'rgba(86,9,13,0.93)'; ctx.fill();
+    ctx.fillStyle = 'rgba(122,13,17,0.62)';
+    for (var wxx = 0; wxx < cssW; wxx += cssW / 40) {
+      var ww = cssW * (0.012 + 0.008 * Math.abs(Math.sin(wxx * 0.013)));
+      blob(wxx + ww, fy + fh * 0.09, ww, fh * 0.055, 0.25, wxx * 0.01, 'rgba(130,14,18,0.55)');
+    }
+    // 血泊：外圈暗红、内层深红、中心微亮
+    var pools = [
+      [0.085, 0.64, 0.080, 0.36], [0.125, 0.56, 0.050, 0.30], [0.052, 0.72, 0.040, 0.24], [0.165, 0.70, 0.036, 0.22],
+      [0.290, 0.66, 0.070, 0.35], [0.325, 0.55, 0.046, 0.30], [0.255, 0.72, 0.030, 0.20],
+      [0.485, 0.76, 0.042, 0.28], [0.508, 0.86, 0.048, 0.24], [0.455, 0.86, 0.026, 0.18],
+      [0.680, 0.60, 0.058, 0.36], [0.720, 0.68, 0.052, 0.31], [0.640, 0.72, 0.032, 0.20],
+      [0.885, 0.64, 0.064, 0.35], [0.920, 0.72, 0.044, 0.27], [0.845, 0.74, 0.028, 0.18],
+      [0.012, 0.56, 0.028, 0.28], [0.992, 0.62, 0.032, 0.30], [0.43, 0.97, 0.075, 0.20], [0.77, 0.98, 0.085, 0.18]
+    ];
+    for (var i = 0; i < pools.length; ++i) {
+      var p = pools[i];
+      var cx = cssW * p[0], cy = fy + fh * p[1], rx = cssW * p[2], ry = fh * p[3];
+      blob(cx, cy, rx, ry, 0.22, i * 1.7, 'rgba(88,9,13,0.92)');
+      blob(cx - rx * 0.04, cy - ry * 0.03, rx * 0.86, ry * 0.80, 0.20, i * 2.3 + 0.6, 'rgba(128,13,17,0.92)');
+      blob(cx - rx * 0.08, cy - ry * 0.12, rx * 0.50, ry * 0.46, 0.24, i * 1.1 + 1.4, 'rgba(166,24,24,0.64)');
+    }
+    // 拖擦痕
+    ctx.save(); ctx.lineCap = 'round';
+    var smears = [[0.17, 0.86, 0.24, 0.72, 0.014], [0.37, 0.90, 0.45, 0.76, 0.012], [0.55, 0.92, 0.64, 0.78, 0.013], [0.78, 0.92, 0.86, 0.78, 0.012]];
+    for (var si = 0; si < smears.length; ++si) {
+      var sm = smears[si];
+      ctx.strokeStyle = 'rgba(112,20,20,0.36)'; ctx.lineWidth = fh * sm[4];
+      ctx.beginPath(); ctx.moveTo(cssW * sm[0], fy + fh * sm[1]);
+      ctx.quadraticCurveTo(cssW * (sm[0] + sm[2]) / 2, fy + fh * (sm[1] + sm[3]) / 2 + fh * 0.03, cssW * sm[2], fy + fh * sm[3]);
+      ctx.stroke();
+    }
+    ctx.restore();
+    // 滴流与末端血珠
+    var drips = [[0.115, 0.42, 0.006], [0.128, 0.24, 0.004], [0.152, 0.50, 0.0045], [0.258, 0.30, 0.004], [0.272, 0.22, 0.003],
+                 [0.336, 0.36, 0.0045], [0.361, 0.46, 0.004], [0.500, 0.34, 0.005], [0.526, 0.52, 0.004], [0.548, 0.20, 0.0035],
+                 [0.652, 0.40, 0.005], [0.678, 0.26, 0.004], [0.717, 0.48, 0.004], [0.744, 0.28, 0.0035],
+                 [0.851, 0.34, 0.005], [0.899, 0.46, 0.004], [0.932, 0.24, 0.0035], [0.036, 0.32, 0.004], [0.972, 0.38, 0.004]];
+    for (var di = 0; di < drips.length; ++di) {
+      var dr = drips[di], dx0 = cssW * dr[0], dy0 = fy + fh * 0.05, dl = fh * dr[1], dw = Math.max(1.5, cssW * dr[2]);
+      ctx.strokeStyle = 'rgba(104,12,16,0.93)'; ctx.lineWidth = dw; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(dx0, dy0);
+      ctx.quadraticCurveTo(dx0 + dw * 2.2, dy0 + dl * 0.55, dx0 + dw * 0.6, dy0 + dl); ctx.stroke();
+      ctx.fillStyle = 'rgba(104,12,16,0.95)';
+      ctx.beginPath(); ctx.arc(dx0 + dw * 0.6, dy0 + dl, dw * 1.25, 0, Math.PI * 2); ctx.fill();
+    }
+    // 溅点：围绕血泊散布，大小不一，少量甩到远处
+    var seed = 20261231;
+    function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return ((seed >>> 8) & 0xFFFF) / 65535; }
+    for (var k = 0; k < 190; ++k) {
+      var pi = Math.floor(rnd() * 6), ang = rnd() * Math.PI * 2, q = rnd();
+      var centers = [[0.085, 0.64], [0.29, 0.66], [0.49, 0.8], [0.685, 0.62], [0.885, 0.66], [0.42, 0.93]];
+      var cc = centers[pi], rad = 0.03 + q * (q > 0.82 ? 0.16 : 0.085);
+      var sx = cssW * (cc[0] + Math.cos(ang) * rad * (0.7 + rnd() * 0.7));
+      var sy = fy + fh * Math.max(0.05, Math.min(0.97, cc[1] + Math.sin(ang) * rad * 0.42));
+      if (sx < 0 || sx > cssW) continue;
+      var rr = Math.max(0.8, cssW * (0.0009 + rnd() * rnd() * 0.0026 + (rnd() > 0.93 ? 0.002 : 0)));
+      ctx.fillStyle = 'rgba(118,14,18,' + (0.55 + rnd() * 0.4).toFixed(2) + ')';
+      ctx.beginPath(); ctx.ellipse(sx, sy, rr, rr * (0.65 + rnd() * 0.35), ang, 0, Math.PI * 2); ctx.fill();
+    }
+    // 厚血泊湿亮反光
+    for (var hi = 0; hi < 26; ++hi) {
+      var hc = pools[hi % 10];
+      var hx = cssW * (hc[0] + (rnd() - 0.5) * 0.055), hy = fy + fh * Math.max(0.1, hc[1] - 0.06 + rnd() * 0.08);
+      ctx.fillStyle = 'rgba(238,170,156,' + (0.10 + rnd() * 0.12).toFixed(2) + ')';
+      ctx.beginPath(); ctx.ellipse(hx, hy, cssW * (0.002 + rnd() * 0.004), Math.max(1, fh * 0.018), -0.2, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
   }
 
   window.OldNameBG = {
@@ -1027,13 +1136,14 @@
     },
     draw: function (id) {
       if (!canvas) return;
+      isTitle = false;
       current = SCENES[id] ? id : 'BG00';
       paint(current);
       var rain = document.getElementById('bg-rain');
       if (rain) rain.classList.toggle('on', !!RAINY[current]);
     },
     current: function () { return current; },
-    title: function () { this.draw(TITLE_BG); },
+    title: function () { this.draw(TITLE_BG); isTitle = true; paintBloodFloor(); },
     rainy: RAINY,
     scenes: SCENES
   };
