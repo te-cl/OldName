@@ -2,7 +2,9 @@
 #include "art_oldname.h"
 #include <cstdio>
 #include <cstring>
+#ifdef _WIN32
 #include <shlobj.h>
+#endif
 
 struct OnPlanStep { const char* choice; const char* target; };
 extern const OnPlanStep* on_wp4_plan(int* n);
@@ -11,25 +13,11 @@ extern const OnPlanStep* on_wp4_plan(int* n);
 namespace {
 
 bool write_atomic(const std::string& path, const std::string& data) {
-    std::string tmp = path + ".tmp";
-    FILE* f = fopen(tmp.c_str(), "wb");
-    if (!f) return false;
-    size_t n = fwrite(data.data(), 1, data.size(), f);
-    fclose(f);
-    if (n != data.size()) { DeleteFileA(tmp.c_str()); return false; }
-    if (MoveFileExA(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) return true;
-    DeleteFileA(path.c_str());
-    if (MoveFileExA(tmp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) return true;
-    DeleteFileA(tmp.c_str());
-    return false;
+    return ::write_file_atomic(path, data);
 }
 
 std::string stamp_now() {
-    SYSTEMTIME st;
-    GetLocalTime(&st);
-    char buf[64];
-    sprintf(buf, "%04d-%02d-%02d %02d:%02d", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute);
-    return buf;
+    return local_time_text();
 }
 
 std::wstring W(const char* s) { return u8_to_w(s); }
@@ -43,13 +31,15 @@ void write_error_log(const std::string& msg) {
     size_t p = sd.find_last_of("\\/");
     std::string dir = (p == std::string::npos) ? sd : sd.substr(0, p);
     ensure_dir(dir);
+    #ifdef _WIN32
     std::string path = dir + "\\error.log";
+#else
+    std::string path = dir + "/error.log";
+#endif
     FILE* f = fopen(path.c_str(), "ab");
-    if (!f) f = fopen((sd + "\\error.log").c_str(), "ab");
+    if (!f) f = fopen(join_path(sd, "error.log").c_str(), "ab");
     if (!f) return;
-    SYSTEMTIME st;
-    GetLocalTime(&st);
-    fprintf(f, "[%04d-%02d-%02d %02d:%02d:%02d] %s\n", st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond, msg.c_str());
+    fprintf(f, "[%s] %s\n", local_time_text().c_str(), msg.c_str());
     fclose(f);
 }
 
@@ -87,6 +77,7 @@ std::string Game::save_path(int slot) const {
 
 void Game::set_window_fullscreen(bool on) {
     if (!hwnd_) { fullscreen_ = on; return; }
+#ifdef _WIN32
     static RECT windowed_rect;
     static bool has_rect = false;
     if (on) {
@@ -113,6 +104,7 @@ void Game::set_window_fullscreen(bool on) {
         SetWindowPos(hwnd_, HWND_TOP, x, y, ww, wh, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
     }
     ShowWindow(hwnd_, SW_SHOW);
+#endif
     fullscreen_ = on;
 }
 
@@ -367,7 +359,10 @@ int Game::cur_reveal() const {
     if (chars <= 0) return 0;
     int ms = text_ms();
     if (ms <= 0) return chars;
-    DWORD el = now_ >= type_start_ ? now_ - type_start_ : 0;
+    // 以无符号回绕计算经过时间：type_start_ = now_ - 1000000 在系统启动不足 16 分钟时
+    // 会大于 now_，旧写法把这种情况当成 0，导致开始游戏或继续游戏后始终打不出字。
+    DWORD el = now_ - type_start_;
+    if (el > 0x7FFFFFFFu) el = 0;
     int r = (int)(el / (DWORD)ms);
     if (r > chars) r = chars;
     return r;
@@ -526,15 +521,13 @@ void Game::refresh_page() {
 
 bool Game::find_latest_save(std::string& path) const {
     bool any = false;
-    FILETIME best;
-    best.dwLowDateTime = 0; best.dwHighDateTime = 0;
+    uint64_t best = 0;
     for (int slot = -1; slot < 300; ++slot) {
         std::string p = save_path(slot);
-        WIN32_FILE_ATTRIBUTE_DATA fd;
-        if (!GetFileAttributesExA(p.c_str(), GetFileExInfoStandard, &fd)) continue;
-        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
-        if (!any || CompareFileTime(&fd.ftLastWriteTime, &best) > 0) {
-            any = true; best = fd.ftLastWriteTime; path = p;
+        uint64_t t = file_mtime_ms(p.c_str());
+        if (t == 0) continue;
+        if (!any || t >= best) {
+            any = true; best = t; path = p;
         }
     }
     return any;
@@ -646,7 +639,7 @@ void Game::enter_title() {
     {
         static const char* kMirrorStates[] = {"平静", "疲惫", "认真", "惊讶", "恐惧", "麻木", "无面", "扭曲", "坚定"};
         static unsigned mirror_seq = 0;
-        unsigned r = (unsigned)GetTickCount() * 2654435761u + (++mirror_seq) * 2246822519u;
+        unsigned r = (unsigned)now_ms() * 2654435761u + (++mirror_seq) * 2246822519u;
         title_mirror_emote_ = kMirrorStates[(r >> 7) % (sizeof(kMirrorStates) / sizeof(kMirrorStates[0]))];
     }
     nav_stack_.clear();
@@ -2703,6 +2696,7 @@ void Game::autoplay_all_endings(const std::string& kind, const std::string& outp
     write_atomic(outpath, o);
 }
 
+#ifdef _WIN32
 void Game::autoplay_run(const std::string& mode, const std::string& outpath) {
     now_ = now_ms();
     reading_mode_ = false;
@@ -2909,3 +2903,5 @@ void Game::savetest_run(const std::string& outpath) {
     o += (fail == 0 ? "RESULT: PASS\n" : "RESULT: FAIL\n");
     write_atomic(outpath, o);
 }
+
+#endif  // _WIN32 测试驱动

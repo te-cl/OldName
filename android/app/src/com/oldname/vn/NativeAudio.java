@@ -1,0 +1,100 @@
+package com.oldname.vn;
+
+import android.media.AudioFormat;
+import android.media.AudioManager;
+import android.media.AudioTrack;
+import android.media.MediaPlayer;
+
+/** 原生引擎的音频后端：MediaPlayer 播放配乐，AudioTrack 播放程序合成的音效。 */
+public final class NativeAudio {
+    private static MediaPlayer bgm;
+    private static AudioTrack sfxTrack;
+    private static int sfxRate = 0;
+    private static boolean paused = false;
+    private static String currentPath = null;
+    private static int currentVol = 70;
+
+    private NativeAudio() {}
+
+    public static synchronized void playBgm(String path, int vol) {
+        stopBgm();
+        currentPath = path;
+        currentVol = vol;
+        try {
+            MediaPlayer mp = new MediaPlayer();
+            mp.setAudioStreamType(AudioManager.STREAM_MUSIC);
+            mp.setDataSource(path);
+            mp.setLooping(true);
+            float v = Math.max(0f, Math.min(1f, vol / 100f));
+            mp.setVolume(v, v);
+            mp.prepare();
+            mp.start();
+            bgm = mp;
+        } catch (Throwable t) {
+            bgm = null;
+        }
+    }
+
+    public static synchronized void stopBgm() {
+        if (bgm != null) {
+            try { bgm.stop(); } catch (Throwable ignored) {}
+            try { bgm.release(); } catch (Throwable ignored) {}
+            bgm = null;
+        }
+    }
+
+    public static synchronized void setBgmVolume(int vol) {
+        currentVol = vol;
+        if (bgm != null) {
+            try {
+                float v = Math.max(0f, Math.min(1f, vol / 100f));
+                bgm.setVolume(v, v);
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    public static synchronized void pauseBgm() {
+        paused = true;
+        if (bgm != null) {
+            try { if (bgm.isPlaying()) bgm.pause(); } catch (Throwable ignored) {}
+        }
+    }
+
+    public static synchronized void resumeBgm() {
+        paused = false;
+        if (bgm != null) {
+            try { if (!bgm.isPlaying()) bgm.start(); } catch (Throwable ignored) {}
+        }
+    }
+
+    public static synchronized boolean isBgmPlaying() {
+        if (bgm == null) return false;
+        try { return bgm.isPlaying(); } catch (Throwable t) { return false; }
+    }
+
+    public static synchronized void sfx(short[] pcm, int rate, int vol) {
+        if (paused || pcm == null || pcm.length == 0 || vol <= 0) return;
+        try {
+            if (sfxTrack == null || sfxRate != rate) {
+                if (sfxTrack != null) {
+                    try { sfxTrack.release(); } catch (Throwable ignored) {}
+                    sfxTrack = null;
+                }
+                int minBuf = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO,
+                        AudioFormat.ENCODING_PCM_16BIT);
+                int bufBytes = Math.max(minBuf, 65536);
+                sfxTrack = new AudioTrack(AudioManager.STREAM_MUSIC, rate,
+                        AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT,
+                        bufBytes, AudioTrack.MODE_STREAM);
+                sfxRate = rate;
+            }
+            if (sfxTrack.getState() != AudioTrack.STATE_INITIALIZED) return;
+            sfxTrack.pause();
+            sfxTrack.flush();
+            float v = Math.max(0f, Math.min(1f, vol / 100f));
+            sfxTrack.setVolume(v);
+            sfxTrack.write(pcm, 0, pcm.length);
+            sfxTrack.play();
+        } catch (Throwable ignored) {}
+    }
+}

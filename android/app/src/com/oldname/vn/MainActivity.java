@@ -4,26 +4,58 @@ import android.app.Activity;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.view.MotionEvent;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
-import android.webkit.JavascriptInterface;
-import android.webkit.WebChromeClient;
-import android.webkit.WebSettings;
-import android.webkit.WebView;
-import android.webkit.WebViewClient;
 
 /**
- * 《旧名字》Android WebView 壳。
- *
- * 页面、剧本、立绘与配乐全部在 assets/www 里，不访问网络，不申请权限。
- * 返回键先交给页面：标题页直接退出，游戏内发送 Esc 开关菜单；连续按两次也会退出。
+ * 《旧名字》Android 原生版。
+ * 画面由 C++ 引擎在 480x270 画布上绘制后等比放大到 SurfaceView；
+ * 不申请网络与存储权限，剧本与配乐随包解包到应用私有目录。
  */
-public class MainActivity extends Activity {
-    // aapt2 的 -A 把 app/assets/www 的内容放在 assets/ 根下（不是 assets/www/）
-    private static final String START_URL = "file:///android_asset/index.html";
-    private WebView web;
+public class MainActivity extends Activity implements SurfaceHolder.Callback {
+    private GameView view;
+    private Thread initThread;
+    private Thread renderThread;
+    private volatile boolean running = false;
+    private volatile boolean ready = false;
+    private volatile boolean hasSurface = false;
     private long lastBack = 0L;
+    private float downX = 0f, downY = 0f;
+
+    private final class GameView extends SurfaceView {
+        GameView(android.content.Context ctx) {
+            super(ctx);
+            setBackgroundColor(0xFF05070A);
+            getHolder().addCallback(MainActivity.this);
+            setFocusable(true);
+            setFocusableInTouchMode(true);
+        }
+
+        @Override
+        public boolean onTouchEvent(MotionEvent ev) {
+            if (!ready) return true;
+            switch (ev.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    downX = ev.getX();
+                    downY = ev.getY();
+                    return true;
+                case MotionEvent.ACTION_UP: {
+                    float dx = ev.getX() - downX;
+                    float dy = ev.getY() - downY;
+                    if (dx * dx + dy * dy < 1600f) {
+                        NativeBridge.nativeTouch((int) ev.getX(), (int) ev.getY());
+                    }
+                    return true;
+                }
+                default:
+                    return true;
+            }
+        }
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -32,45 +64,52 @@ public class MainActivity extends Activity {
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
                 WindowManager.LayoutParams.FLAG_FULLSCREEN);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        getWindow().setStatusBarColor(0xFF040506);
-        if (Build.VERSION.SDK_INT >= 21) {
-            getWindow().setNavigationBarColor(0xFF040506);
+        if (Build.VERSION.SDK_INT >= 28) {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            getWindow().setAttributes(lp);
         }
+        view = new GameView(this);
+        setContentView(view);
+        applyImmersive();
 
-        web = new WebView(this);
-        web.setBackgroundColor(0xFF040506);
-        web.setLongClickable(false);
-        web.setHapticFeedbackEnabled(false);
-        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        running = true;
+        initThread = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    NativeBridge.nativeInit(getAssets(), getFilesDir().getAbsolutePath());
+                } catch (Throwable t) {
+                    android.util.Log.e("OldName", "nativeInit failed", t);
+                }
+                ready = true;
+            }
+        }, "OldNameInit");
+        initThread.start();
 
-        WebSettings s = web.getSettings();
-        s.setJavaScriptEnabled(true);
-        s.setDomStorageEnabled(true);
-        s.setAllowFileAccess(true);
-        s.setAllowContentAccess(false);
-        // 页面从 file:///android_asset/www 载入，剧本与立绘走相对路径
-        s.setAllowFileAccessFromFileURLs(true);
-        s.setAllowUniversalAccessFromFileURLs(false);
-        s.setJavaScriptCanOpenWindowsAutomatically(false);
-        s.setSupportMultipleWindows(false);
-        s.setSupportZoom(false);
-        s.setBuiltInZoomControls(false);
-        s.setDisplayZoomControls(false);
-        s.setTextZoom(100);
-        s.setUseWideViewPort(true);
-        s.setLoadWithOverviewMode(true);
-        s.setMediaPlaybackRequiresUserGesture(false);
-        s.setCacheMode(WebSettings.LOAD_NO_CACHE);
-        try { s.setOffscreenPreRaster(false); } catch (Throwable ignored) {}
-        try { WebView.setWebContentsDebuggingEnabled(false); } catch (Throwable ignored) {}
-
-        web.setWebChromeClient(new WebChromeClient());
-        web.setWebViewClient(new LocalClient());
-        // 返回键在标题页时需要真正退出 Activity；用一个小桥接对象通知原生层。
-        web.addJavascriptInterface(new Bridge(this), "OldNameBridge");
-
-        setContentView(web);
-        web.loadUrl(START_URL);
+        renderThread = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                while (running) {
+                    long start = SystemClock.uptimeMillis();
+                    if (ready && hasSurface) {
+                        try {
+                            NativeBridge.nativeFrame();
+                        } catch (Throwable t) {
+                            android.util.Log.e("OldName", "frame failed", t);
+                        }
+                    }
+                    long spent = SystemClock.uptimeMillis() - start;
+                    long wait = 33 - spent;
+                    if (wait > 0) {
+                        try { Thread.sleep(wait); } catch (InterruptedException ignored) {}
+                    } else {
+                        Thread.yield();
+                    }
+                }
+            }
+        }, "OldNameRender");
+        renderThread.start();
     }
 
     private void applyImmersive() {
@@ -92,83 +131,66 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    public void surfaceCreated(SurfaceHolder holder) {
+        hasSurface = true;
+        NativeBridge.nativeSetSurface(holder.getSurface());
+    }
+
+    @Override
+    public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+        NativeBridge.nativeResize(width, height);
+    }
+
+    @Override
+    public void surfaceDestroyed(SurfaceHolder holder) {
+        hasSurface = false;
+        NativeBridge.nativeSetSurface(null);
+    }
+
+    @Override
     public void onBackPressed() {
         long now = SystemClock.uptimeMillis();
-        if (now - lastBack < 1500L) { // 连续两次：退出
-            finish();
-            return;
+        int handled = 1;
+        if (ready) {
+            try { handled = NativeBridge.nativeBack(); } catch (Throwable ignored) { handled = 1; }
         }
-        lastBack = now;
-        if (web == null) { finish(); return; }
-        // 标题页直接退出；其他画面发 Esc 开关菜单（结局页与题记卡不响应 Esc，再按一次退出）
-        web.evaluateJavascript(
-                "(function(){var st=document.getElementById('stage');" +
-                "if(st && st.dataset.screen==='title'){if(window.OldNameBridge){window.OldNameBridge.exit();}return 'title';}" +
-                "try{document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));}catch(e){}" +
-                "return 'game';})()",
-                null);
+        if (handled == 0) {
+            // 标题页：连续两次返回退出
+            if (now - lastBack < 1500L) {
+                finish();
+                return;
+            }
+            lastBack = now;
+        } else {
+            lastBack = 0L;
+        }
     }
 
     @Override
     protected void onPause() {
-        if (web != null) {
-            // 切到后台前把当前画面写进自动存档；结局与题记卡不存
-            try {
-                web.evaluateJavascript(
-                        "(function(){try{if(window.OldName&&window.OldName.dev&&window.OldName.dev.autoSave){window.OldName.dev.autoSave();}}catch(e){}})()",
-                        null);
-            } catch (Throwable ignored) {}
-            web.onPause();
-        }
+        NativeBridge.nativePause();
         super.onPause();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        if (web != null) web.onResume();
         applyImmersive();
+        NativeBridge.nativeResume();
     }
 
     @Override
     protected void onDestroy() {
-        if (web != null) {
-            try {
-                web.loadUrl("about:blank");
-                web.stopLoading();
-                web.destroy();
-            } catch (Throwable ignored) {}
-            web = null;
+        running = false;
+        if (renderThread != null) {
+            try { renderThread.join(500); } catch (InterruptedException ignored) {}
+            renderThread = null;
         }
+        if (initThread != null) {
+            try { initThread.join(1500); } catch (InterruptedException ignored) {}
+            initThread = null;
+        }
+        try { NativeBridge.nativeDestroy(); } catch (Throwable ignored) {}
         super.onDestroy();
-    }
-
-    /** 只放行 assets 内的页面，离线包不跳外部链接。 */
-    private static final class LocalClient extends WebViewClient {
-        @Override
-        public boolean shouldOverrideUrlLoading(WebView view, String url) {
-            return url == null || !url.startsWith("file:///android_asset/");
-        }
-    }
-
-    /** JS 桥：标题页按返回键时退出。只暴露 exit 一个动作。 */
-    private static final class Bridge {
-        private final MainActivity activity;
-
-        Bridge(MainActivity activity) { this.activity = activity; }
-
-        @JavascriptInterface
-        public void exit() {
-            activity.runOnUiThread(new ExitTask(activity));
-        }
-    }
-
-    private static final class ExitTask implements Runnable {
-        private final MainActivity activity;
-
-        ExitTask(MainActivity activity) { this.activity = activity; }
-
-        @Override
-        public void run() { activity.finish(); }
     }
 }

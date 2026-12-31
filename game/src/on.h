@@ -176,6 +176,7 @@ public:
     void tick(DWORD now);
     void render(Surface& s);
     bool quit() const { return quit_; }
+    bool at_title() const { return screen_ == SCR_TITLE; }
     void toggle_fullscreen();
     bool fullscreen() const { return fullscreen_; }
     void set_force_windowed(bool b) { force_windowed_ = b; }

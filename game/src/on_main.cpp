@@ -56,6 +56,21 @@ static void clean_test_dir(const std::string& dir) {
 }
 
 // ===================== 窗口呈现 =====================
+// 全屏时把 480x270 画布铺满整个客户区。旧实现按整数倍放大并居中，显示器分辨率
+// 不是 480x270 的整数倍（如 1366x768、2560x1600、4:3 平板屏）时四周会留下黑边。
+static void view_metrics(HWND hwnd, int cw, int ch, int& ox, int& oy, int& dw, int& dh, bool& fill) {
+    fill = g_game && g_game->fullscreen();
+    if (fill) {
+        ox = 0; oy = 0; dw = cw; dh = ch;
+        return;
+    }
+    int sx = cw / VN_W, sy = ch / VN_H;
+    int scale = sx < sy ? sx : sy;
+    if (scale < 1) scale = 1;
+    dw = VN_W * scale; dh = VN_H * scale;
+    ox = (cw - dw) / 2; oy = (ch - dh) / 2;
+}
+
 static void present(HWND hwnd, HDC target, Surface& s) {
     RECT rc;
     GetClientRect(hwnd, &rc);
@@ -70,14 +85,14 @@ static void present(HWND hwnd, HDC target, Surface& s) {
     }
     if (!g_membmp) return;
     HGDIOBJ old = SelectObject(g_memdc, g_membmp);
-    HBRUSH black = CreateSolidBrush(RGB(0, 0, 0));
-    FillRect(g_memdc, &rc, black);
-    DeleteObject(black);
-    int sx = cw / VN_W, sy = ch / VN_H;
-    int scale = sx < sy ? sx : sy;
-    if (scale < 1) scale = 1;
-    int dw = VN_W * scale, dh = VN_H * scale;
-    int ox = (cw - dw) / 2, oy = (ch - dh) / 2;
+    int ox, oy, dw, dh;
+    bool fill = false;
+    view_metrics(hwnd, cw, ch, ox, oy, dw, dh, fill);
+    if (!fill) {
+        HBRUSH black = CreateSolidBrush(RGB(0, 0, 0));
+        FillRect(g_memdc, &rc, black);
+        DeleteObject(black);
+    }
     SetStretchBltMode(g_memdc, COLORONCOLOR);
     StretchBlt(g_memdc, ox, oy, dw, dh, s.dc, 0, 0, VN_W, VN_H, SRCCOPY);
     BitBlt(target, 0, 0, cw, ch, g_memdc, 0, 0, SRCCOPY);
@@ -94,13 +109,19 @@ static void map_mouse(HWND hwnd, LPARAM lp, int& vx, int& vy) {
     RECT rc;
     GetClientRect(hwnd, &rc);
     int cw = rc.right - rc.left, ch = rc.bottom - rc.top;
-    int sx = cw / VN_W, sy = ch / VN_H;
-    int scale = sx < sy ? sx : sy;
-    if (scale < 1) scale = 1;
-    int dw = VN_W * scale, dh = VN_H * scale;
-    int ox = (cw - dw) / 2, oy = (ch - dh) / 2;
-    vx = ((int)(short)LOWORD(lp) - ox) / scale;
-    vy = ((int)(short)HIWORD(lp) - oy) / scale;
+    if (cw <= 0 || ch <= 0) { vx = 0; vy = 0; return; }
+    int ox, oy, dw, dh;
+    bool fill = false;
+    view_metrics(hwnd, cw, ch, ox, oy, dw, dh, fill);
+    int mx = (int)(short)LOWORD(lp) - ox;
+    int my = (int)(short)HIWORD(lp) - oy;
+    if (fill) {
+        vx = (int)((long long)mx * VN_W / dw);
+        vy = (int)((long long)my * VN_H / dh);
+    } else {
+        vx = mx / (dw / VN_W);
+        vy = my / (dh / VN_H);
+    }
     if (vx < 0) vx = 0;
     if (vy < 0) vy = 0;
     if (vx >= VN_W) vx = VN_W - 1;
@@ -127,6 +148,10 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     }
     case WM_ERASEBKGND:
         return 1;
+    case WM_SIZE:
+    case WM_DISPLAYCHANGE:
+        InvalidateRect(hwnd, NULL, FALSE);
+        return 0;
     case WM_KEYDOWN:
         if (g_game) g_game->on_key((int)wp, true);
         return 0;

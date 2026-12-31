@@ -1,11 +1,26 @@
 #include "vn.h"
+#ifdef _WIN32
 #include <mmsystem.h>
+#endif
 #include <cstring>
 
-// 配乐：MCI mpegvideo 播放 data/music/Txx.mp3；没有 MP3 解码器时静默降级（XP 可玩不崩溃）。
-// 音效：代码合成，独立 waveOut 设备与独立音量。配乐与音效互不影响。
+#ifndef _WIN32
+extern "C" {
+void on_android_bgm_play(const char* path, int vol);
+void on_android_bgm_stop();
+void on_android_bgm_volume(int vol);
+void on_android_bgm_pause();
+void on_android_bgm_resume();
+int on_android_bgm_playing();
+void on_android_sfx_play(const short* pcm, int samples, int rate, int vol);
+}
+#endif
+
+// 配乐：Windows 用 MCI mpegvideo 播放 data/music/Txx.mp3，没有 MP3 解码器时静默降级；
+// Android 通过 JNI 交给 MediaPlayer。音效由程序合成，两边共用同一套合成代码。
 namespace audio {
 
+#ifdef _WIN32
 static bool g_mci_open = false;
 static std::string g_mood = "none";
 static DWORD g_mci_check = 0;
@@ -45,6 +60,22 @@ static bool open_mci(const std::string& path) {
     return true;
 }
 
+#else
+static std::string g_mood = "none";
+static int g_music_vol = 70;
+static int g_sfx_vol = 70;
+static bool g_paused = false;
+static unsigned int g_seed = 0x9e3779b9u;
+static std::vector<short> g_sfx_buf;
+#endif
+
+#ifndef _WIN32
+static float noise() {
+    g_seed = g_seed * 1664525u + 1013904223u;
+    return ((g_seed >> 8) & 0xFFFF) / 32768.0f - 1.0f;
+}
+#endif
+
 static std::string canon_mood(const std::string& in) {
     std::string m = in;
     while (!m.empty() && (unsigned char)m.front() <= ' ') m.erase(m.begin());
@@ -57,6 +88,7 @@ static std::string canon_mood(const std::string& in) {
     return m;
 }
 
+#ifdef _WIN32
 void init() {
     g_mood = "none";
     g_sfx_buf.clear();
@@ -138,6 +170,77 @@ std::string status() {
     if (g_mood != "none") return "silent:" + g_mood;
     return "none";
 }
+
+void set_app_paused(bool p) { (void)p; }
+#else
+void init() {
+    g_mood = "none";
+    g_paused = false;
+    g_sfx_buf.clear();
+    on_android_bgm_stop();
+}
+
+void shutdown() {
+    on_android_bgm_stop();
+    g_mood = "none";
+    g_sfx_buf.clear();
+}
+
+void set_mood(const std::string& mood_in) {
+    std::string mood = canon_mood(mood_in);
+    if (mood == "none" || mood == "NONE") mood = "none";
+    if (mood == g_mood) return;
+    on_android_bgm_stop();
+    g_mood = mood;
+    if (mood == "none") return;
+    std::string path = join_path(join_path(data_dir(), "music"), mood + ".mp3");
+    if (file_exists(path.c_str()) && !g_paused) on_android_bgm_play(path.c_str(), g_music_vol);
+}
+
+void set_music_volume(int v);
+void set_volume(int v) { set_music_volume(v); }
+int volume() { return g_music_vol; }
+void set_music_volume(int v) {
+    if (v < 0) v = 0;
+    if (v > 100) v = 100;
+    g_music_vol = v;
+    on_android_bgm_volume(g_music_vol);
+}
+int music_volume() { return g_music_vol; }
+void set_sfx_volume(int v) {
+    if (v < 0) v = 0;
+    if (v > 100) v = 100;
+    g_sfx_vol = v;
+}
+int sfx_volume() { return g_sfx_vol; }
+std::string current() { return g_mood; }
+
+void tick() {
+    if (g_paused || g_mood == "none") return;
+    static DWORD last_check = 0;
+    DWORD now = now_ms();
+    if (now - last_check < 1500) return;
+    last_check = now;
+    if (!on_android_bgm_playing()) {
+        std::string path = join_path(join_path(data_dir(), "music"), g_mood + ".mp3");
+        if (file_exists(path.c_str())) on_android_bgm_play(path.c_str(), g_music_vol);
+    }
+}
+
+std::string status() {
+    if (g_mood == "none") return "none";
+    return std::string("android:") + g_mood;
+}
+
+void set_app_paused(bool p) {
+    g_paused = p;
+    if (p) {
+        on_android_bgm_pause();
+    } else {
+        on_android_bgm_resume();
+    }
+}
+#endif
 
 // ---------- 音效合成 ----------
 struct SfxSpec { int kind; int ms; };
@@ -332,6 +435,7 @@ static void synth_sfx(int kind, int ms) {
     }
 }
 
+#ifdef _WIN32
 static bool open_sfx_dev() {
     if (g_sfx_dev) return true;
     WAVEFORMATEX wf;
@@ -362,5 +466,13 @@ void sfx(const std::string& name) {
     g_sfx_prepared = true;
     waveOutWrite(g_sfx_dev, &g_sfx_hdr, sizeof(g_sfx_hdr));
 }
+#else
+void sfx(const std::string& name) {
+    if (g_sfx_vol <= 0 || name.empty() || g_paused) return;
+    SfxSpec sp = sfx_spec(name);
+    synth_sfx(sp.kind, sp.ms);
+    on_android_sfx_play(&g_sfx_buf[0], (int)g_sfx_buf.size(), 22050, g_sfx_vol);
+}
+#endif
 
 }  // namespace audio

@@ -25,7 +25,7 @@ Unicode true
 !endif
 
 !define APP_NAME "旧名字"
-!define APP_VERSION "0.2.01"
+!define APP_VERSION "0.2.21"
 !define APP_EXE "OldName.exe"
 !define PUBLISHER "旧名字"
 !define APP_CLASS "OldNameMainWindow"
@@ -180,6 +180,8 @@ Section "Uninstall"
     Delete "$INSTDIR\说明.txt"
     Delete "$INSTDIR\THIRD_PARTY.md"
     Delete "$INSTDIR\README_游戏.md"
+    Delete "$INSTDIR\LICENSE"
+    Delete "$INSTDIR\CHANGELOG.md"
     RMDir /r "$INSTDIR\data"
     RMDir /r "$INSTDIR\script"
     Delete "$INSTDIR\Uninstall.exe"

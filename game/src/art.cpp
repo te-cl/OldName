@@ -1,4 +1,7 @@
 ﻿#include "vn.h"
+#ifndef _WIN32
+#include "onfont_android.h"
+#endif
 #include <cstring>
 
 namespace {
@@ -1449,32 +1452,43 @@ namespace art {
 
 static Surface cache;
 static std::string cache_key;
+#ifdef _WIN32
 static HFONT g_fonts[FONT_COUNT];
+#endif
+static const int kFontHeights[FONT_COUNT] = { 12, 10, 22, 46 };
 
 void init() {
     init_palette();
+#ifdef _WIN32
     HDC dc = GetDC(NULL);
-    int heights[FONT_COUNT] = { 12, 10, 22, 46 };
     int weights[FONT_COUNT] = { FW_NORMAL, FW_NORMAL, FW_BOLD, FW_BOLD };
     for (int i = 0; i < FONT_COUNT; ++i) {
-        g_fonts[i] = CreateFontW(-heights[i], 0, 0, 0, weights[i], FALSE, FALSE, FALSE,
+        g_fonts[i] = CreateFontW(-kFontHeights[i], 0, 0, 0, weights[i], FALSE, FALSE, FALSE,
                                  GB2312_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
                                  NONANTIALIASED_QUALITY, DEFAULT_PITCH | FF_DONTCARE,
                                  L"SimSun");
     }
     ReleaseDC(NULL, dc);
+#else
+    onfont_android::init();
+#endif
     cache.create(VN_W, VN_H);
 }
 
 void shutdown() {
+#ifdef _WIN32
     for (int i = 0; i < FONT_COUNT; ++i) {
         if (g_fonts[i]) DeleteObject(g_fonts[i]);
         g_fonts[i] = 0;
     }
+#else
+    onfont_android::shutdown();
+#endif
     cache.destroy();
 }
 
 void draw_text(Surface& s, int x, int y, const std::wstring& text, COLORREF col, FontId font, bool shadow) {
+#ifdef _WIN32
     if (text.empty() || !s.dc) return;
     HGDIOBJ old = SelectObject(s.dc, g_fonts[font]);
     SetTextColor(s.dc, vn_ref(col));
@@ -1485,6 +1499,10 @@ void draw_text(Surface& s, int x, int y, const std::wstring& text, COLORREF col,
     }
     TextOutW(s.dc, x, y, text.c_str(), (int)text.size());
     SelectObject(s.dc, old);
+#else
+    if (text.empty() || !s.px) return;
+    onfont_android::draw_text(s, x, y, text, col, kFontHeights[font], shadow);
+#endif
 }
 
 void draw_text8(Surface& s, int x, int y, const std::wstring& text, COLORREF col, FontId font, bool shadow) {
@@ -1492,16 +1510,25 @@ void draw_text8(Surface& s, int x, int y, const std::wstring& text, COLORREF col
 }
 
 int text_width(Surface& s, const std::wstring& text, FontId font) {
+#ifdef _WIN32
     HGDIOBJ old = SelectObject(s.dc, g_fonts[font]);
     SIZE sz;
     sz.cx = 0;
     GetTextExtentPoint32W(s.dc, text.c_str(), (int)text.size(), &sz);
     SelectObject(s.dc, old);
     return sz.cx;
+#else
+    (void)s;
+    return onfont_android::text_width(text, kFontHeights[font]);
+#endif
 }
 
 int draw_wrapped(Surface& s, int x, int y, int maxw, const std::wstring& text,
                  int reveal, COLORREF col, FontId font, int lineh, int maxlines) {
+#ifndef _WIN32
+    if (!s.px) return 0;
+    return onfont_android::draw_wrapped(s, x, y, maxw, text, reveal, col, kFontHeights[font], lineh, maxlines);
+#else
     if (!s.dc) return 0;
     HGDIOBJ old = SelectObject(s.dc, g_fonts[font]);
     SetTextColor(s.dc, vn_ref(col));
@@ -1529,6 +1556,7 @@ int draw_wrapped(Surface& s, int x, int y, int maxw, const std::wstring& text,
     }
     SelectObject(s.dc, old);
     return cy + lineh;
+#endif
 }
 
 void panel(Surface& s, int x, int y, int w, int h, DWORD fill, DWORD border) {

@@ -35,6 +35,7 @@ Thumbs.db
 /dist_html/
 /android/app/assets/
 /android/build/
+android/build_native/
 /android/tmp/
 /android/OldName-*.apk
 /android/OldName-*.apk.idsig

@@ -288,11 +288,8 @@ void on_layout_build(Surface& s, const std::wstring& text, FontId font, int maxw
         if (it != wcache.end()) cw = it->second;
         else {
             wchar_t buf[2] = {ch, 0};
-            SIZE sz;
-            HGDIOBJ old = 0;
             // 用 art::text_width 逐字测量（内部切换字体，成本可接受）
             cw = art::text_width(s, std::wstring(buf, 1), font);
-            (void)old; (void)sz;
             wcache[ch] = cw;
         }
         bool noStart = is_closing_punct(ch);
@@ -1429,7 +1426,7 @@ static const char* kHelpTitle[ON_HELP_PAGES] = {"内容提示与操作", "存档
 static const char* kHelpText[ON_HELP_PAGES] = {
     "内容提示\n\n本作含有自杀、暴力、政治迫害等虚构情节，可能引起不适。故事发生在完全架空的完美民主共和国，人物、机构、事件均为虚构。如感不适，请停止游玩。\n\n操作\n\nEnter、空格或鼠标左键推进；A 自动播放；按住 Ctrl 快进；Tab 或 L 回顾；Esc 打开菜单；F11 切换全屏；方向键选择，Enter 确定，数字键可直接选择选项。",
     "存档与章节\n\n手动存档 300 格，分 15 页，每次选择前自动存档一次，BE 触发后回到读档界面。章节可自由选择。直接进入的章节无法存档，可点亮结局。存档位于 %APPDATA%\\OldName\\save（不可写时退到程序目录 save），卸载不会删除。\n\n结局\n\n共 61 个结局，包括 10 个主要结局与 51 个分支结局。主菜单“结局”中已点亮显示标题，未解锁显示“未解锁”；统计跨存档保留。",
-    "制作与许可\n\n《旧名字》v0.2.01。剧本、立绘、背景、界面与引擎为本项目原创。立绘与背景由 C++ 代码在运行时绘制，不加载外部图片。字体使用系统宋体 SimSun。配乐录音来源与许可状态见 THIRD_PARTY.md；音效由程序合成。当前录音仅用于内部开发与试听，公开发行前须取得授权或替换。程序为 32 位静态构建，不联网；游戏运行时不写注册表。\n\n使用与反馈\n\n如遇存档或显示问题，可先切换到窗口模式，或改读自动存档。存档文件保留在存档目录，不会因重装程序被删除。",
+    "制作与许可\n\n《旧名字》v0.2.21。Copyright (c) 2026-2027 te-cl。程序源码采用 GNU AGPL-3.0，许可全文见随包 LICENSE。剧本、立绘、背景与界面为原创；立绘与背景由 C++ 代码实时绘制。字体为系统宋体，音效由程序合成；配乐录音来源见 THIRD_PARTY.md，仅供内部试听。\n\n版本与反馈\n\n更新记录见 CHANGELOG.md。如遇存档或显示问题，可切换窗口模式或改读自动存档。",
     "世界观\n\n完美民主共和国，旧称赤旌劳动者共和国。临镜市，铅字巷，铁炉街，蓝杉塔，恒光机电，微光智能，临镜七中。故事从二〇一七年六月的一次统选考开始。\n\n说明\n\n《旧名字》讲述一个关于名字、工牌、铅字与记忆的故事。请留意每一个名字。\n\n免责声明\n\n本故事纯属虚构，与现实中一切人物、团体、事件无关。如有雷同，纯属巧合。"
 };
 

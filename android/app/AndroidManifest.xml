@@ -1,17 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.oldname.vn"
-    android:versionCode="201"
-    android:versionName="0.2.01">
+    android:versionCode="221"
+    android:versionName="0.2.21">
 
     <uses-sdk android:minSdkVersion="21" android:targetSdkVersion="34" />
 
-    <!-- 不申请任何权限：没有网络、没有存储、没有外部读写。存档在 WebView 的应用私有目录。 -->
+    <!-- 不申请任何权限：没有网络、没有存储、没有外部读写。存档在应用私有目录，画面由 C++ 引擎原生绘制。 -->
     <application
         android:label="@string/app_name"
         android:icon="@drawable/ic_launcher"
         android:allowBackup="true"
         android:hardwareAccelerated="true"
+        android:extractNativeLibs="true"
         android:usesCleartextTraffic="false"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
@@ -19,6 +20,7 @@
             android:name=".MainActivity"
             android:exported="true"
             android:screenOrientation="sensorLandscape"
+            android:resizeableActivity="true"
             android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize|uiMode"
             android:launchMode="singleTask">
             <intent-filter>
