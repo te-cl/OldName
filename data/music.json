@@ -1,5 +1,5 @@
 {
-  "version": "0.2.29",
+  "version": "0.2.30",
   "theme_song": "T15",
   "tracks": [
     { "id": "T01", "title": "铅字巷的雨", "mood": "旧城、雨、日常、压抑的温柔", "instrument": "钢琴、雨声、低弦、远处电车", "tempo": "慢", "loop": true, "cues": ["第一章", "第八章", "尾声"] },

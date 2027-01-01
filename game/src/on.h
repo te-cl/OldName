@@ -162,7 +162,7 @@ enum OnSettingsItem {
     SET_BACK
 };
 
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(OLDNAME_TOUCH_UI)
 const int ON_TITLE_COUNT = 8;  // Windows 主菜单保留“退出”
 #else
 const int ON_TITLE_COUNT = 7;  // 触屏端没有独立退出项，标题页连按两次返回键退出
@@ -173,16 +173,16 @@ const int ON_TITLE_COUNT = 7;  // 触屏端没有独立退出项，标题页连�
 #else
 #define ON_TOUCH_UI 0
 #endif
-// 触屏剧情控制条：安卓端启用；Windows 下默认关闭，可用 -DOLDNAME_TOUCH_UI 编译预览。
-#if !defined(_WIN32) || defined(OLDNAME_TOUCH_UI)
-#define ON_TOUCH_UI 1
-#else
-#define ON_TOUCH_UI 0
-#endif
 const int ON_TITLE_Y = 100;
 const int ON_TITLE_STEP = 17;
 // 触屏端主菜单改为两列按钮，按顺序横向填充：每行 2 个，200×26。
+// 项数为奇数时，最后一项单独居中。
 const int ON_TITLE_BX = 34, ON_TITLE_BY = 102, ON_TITLE_BW = 200, ON_TITLE_BH = 26, ON_TITLE_DX = 212, ON_TITLE_DY = 32;
+inline void on_title_item_pos(int i, int& bx, int& by) {
+    bx = ON_TITLE_BX + (i % 2) * ON_TITLE_DX;
+    if ((ON_TITLE_COUNT % 2) == 1 && i == ON_TITLE_COUNT - 1) bx = (480 - ON_TITLE_BW) / 2;
+    by = ON_TITLE_BY + (i / 2) * ON_TITLE_DY;
+}
 const int ON_MENU_COUNT = 8;
 const int ON_MENU_Y = 46;
 const int ON_MENU_STEP = 23;
@@ -194,7 +194,7 @@ const int ON_SETTINGS_STEP = 21;  // Windows 设置页多两项更新设置
 const int ON_SETTINGS_STEP = 24;
 #endif
 // 当前版本号，更新检查与帮助页共用。
-const char* const ON_VERSION = "0.2.29";
+const char* const ON_VERSION = "0.2.30";
 const int ON_HELP_PAGES = 4;
 const int ON_GRID_X = 16;
 const int ON_GRID_Y = 56;
@@ -464,7 +464,8 @@ private:
     void load_settings();
     void save_settings();
     void apply_settings();
-    void adjust_setting(int item, int dir);
+    // wrap 为真时到端点回到另一端（触屏点击循环切换）。
+    void adjust_setting(int item, int dir, bool wrap = false);
     void load_progress();
     void save_progress();
     void refresh_continue();

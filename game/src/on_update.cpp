@@ -228,6 +228,62 @@ bool parse_latest_release(const std::string& body, Result& out) {
     }
 }
 
+// 解析 releases.atom。GitHub 的 REST 接口对未登录请求按 IP 限流（每小时 60 次），
+// 限流时返回 403 与说明文本，前端只会看到“未找到版本号”。atom 订阅不受限流影响，
+// 每条 entry 的正文里带资产链接，优先用它，REST 仅作兜底。
+bool parse_release_atom(const std::string& xml, Result& out) {
+    out = Result();
+    size_t e0 = xml.find("<entry>");
+    if (e0 == std::string::npos) { out.note = "发布页没有可用的版本记录"; return false; }
+    size_t e1 = xml.find("</entry>", e0);
+    std::string ent = xml.substr(e0, e1 == std::string::npos ? std::string::npos : e1 - e0);
+
+    // 标签取自 <id>tag:github.com,2008:Repository/<id>/<tag></id> 的末段。
+    size_t id0 = ent.find("<id>");
+    size_t id1 = id0 == std::string::npos ? std::string::npos : ent.find("</id>", id0);
+    if (id1 == std::string::npos) { out.note = "未找到版本号"; return false; }
+    std::string id = ent.substr(id0 + 4, id1 - id0 - 4);
+    size_t sl = id.rfind('/');
+    std::string tag = sl == std::string::npos ? std::string() : id.substr(sl + 1);
+    while (!tag.empty() && (tag[tag.size() - 1] == ' ' || tag[tag.size() - 1] == '\r' || tag[tag.size() - 1] == '\n')) tag.erase(tag.size() - 1);
+    if (tag.empty()) { out.note = "未找到版本号"; return false; }
+    out.tag = tag;
+    out.html_url = "https://github.com/te-cl/OldName/releases/tag/" + tag;
+
+    // 资产链接在正文 HTML 里（属性被转义成 &quot;），URL 遇到引号、& 或标签就结束。
+    const std::string key = "https://github.com/te-cl/OldName/releases/download/";
+    size_t p = 0;
+    std::string fb_name, fb_url;
+    while ((p = ent.find(key, p)) != std::string::npos) {
+        size_t v = p;
+        while (v < ent.size()) {
+            char c = ent[v];
+            if (c == '"' || c == '&' || c == '<' || c == ' ' || c == '\r' || c == '\n') break;
+            ++v;
+        }
+        std::string url = ent.substr(p, v - p);
+        p = v;
+        size_t sl2 = url.rfind('/');
+        if (sl2 == std::string::npos) continue;
+        std::string name = url.substr(sl2 + 1);
+        if (name.size() < 5 || name.compare(name.size() - 4, 4, ".exe") != 0) continue;
+        bool nomusic = name.find("nomusic") != std::string::npos;
+        bool setup = name.find("setup") != std::string::npos;
+        if (setup && !nomusic) { out.asset_name = name; out.asset_url = url; return true; }
+        if (fb_url.empty()) { fb_name = name; fb_url = url; }
+    }
+    // 正文里没有安装包链接时（例如发布说明未列出下载表），按资产命名规则拼出地址。
+    std::string ver = tag;
+    if (!ver.empty() && (ver[0] == 'v' || ver[0] == 'V')) ver = ver.substr(1);
+    if (!ver.empty()) {
+        out.asset_name = "OldName-" + ver + "-setup.exe";
+        out.asset_url = key + tag + "/" + out.asset_name;
+        return true;
+    }
+    out.note = "未找到安装包";
+    return false;
+}
+
 // ===================== HTTP 读取 =====================
 static std::string temp_dir() {
     char buf[MAX_PATH + 4];
@@ -335,20 +391,38 @@ static bool http_get_small(const std::string& url, std::string& body, std::strin
 static DWORD WINAPI check_thread(LPVOID) {
     Result r;
     std::string body, err;
-    bool ok = http_get_small("https://api.github.com/repos/te-cl/OldName/releases?per_page=5", body, err);
-    if (ok) ok = parse_latest_release(body, r);
-    if (!ok) {
-        if (r.note.empty()) r.note = err.empty() ? "网络不可用" : err;
-        lock();
-        g_check.result = r;
-        unlock();
-        InterlockedExchange(&g_check.state, 3);
-    } else {
-        lock();
-        g_check.result = r;
-        unlock();
-        InterlockedExchange(&g_check.state, 2);
+    bool ok = false;
+    if (http_get_small("https://github.com/te-cl/OldName/releases.atom", body, err)) {
+        ok = parse_release_atom(body, r);
     }
+    if (!ok) {
+        // 兜底走 REST 接口；限流时 403 正文里有 rate limit 字样，指明原因而不是报“未找到版本号”。
+        Result r2;
+        std::string body2, err2;
+        bool ok2 = false;
+        if (http_get_small("https://api.github.com/repos/te-cl/OldName/releases?per_page=5", body2, err2)) {
+            if (body2.find("rate limit") != std::string::npos) {
+                r2.note = "GitHub 接口限流，请稍后再试";
+            } else {
+                ok2 = parse_latest_release(body2, r2);
+            }
+        } else if (r2.note.empty()) {
+            r2.note = err2;
+        }
+        if (ok2) {
+            r = r2;
+            ok = true;
+        } else {
+            std::string n = r2.note.empty() ? r.note : r2.note;
+            if (n.empty()) n = err.empty() ? (err2.empty() ? "网络不可用" : err2) : err;
+            r = Result();
+            r.note = n;
+        }
+    }
+    lock();
+    g_check.result = r;
+    unlock();
+    InterlockedExchange(&g_check.state, ok ? 2 : 3);
     return 0;
 }
 

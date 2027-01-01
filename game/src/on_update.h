@@ -10,7 +10,7 @@
 namespace upd {
 
 struct Result {
-    std::string tag;        // 最新版本标签，如 v0.2.29
+    std::string tag;        // 最新版本标签，如 v0.2.30
     std::string html_url;   // 发布页地址
     std::string asset_name; // 选中的安装包文件名
     std::string asset_url;  // 安装包下载地址
@@ -37,6 +37,8 @@ int compare_version(const std::string& a, const std::string& b);
 
 // 解析 GitHub releases 接口返回的 JSON，抽出标签、发布页与 Windows 安装包地址。
 bool parse_latest_release(const std::string& json, Result& out);
+// 解析 releases.atom 订阅（不受 REST 限流影响，作为主来源）。
+bool parse_release_atom(const std::string& xml, Result& out);
 
 }  // namespace upd
 

@@ -968,7 +968,7 @@ void Game::activate_settings(int item) {
     adjust_setting(item, +1);
 }
 
-void Game::adjust_setting(int item, int dir) {
+void Game::adjust_setting(int item, int dir, bool wrap) {
     switch (item) {
     case SET_FULLSCREEN:
         fullscreen_ = !fullscreen_;
@@ -976,25 +976,43 @@ void Game::adjust_setting(int item, int dir) {
         if (hwnd_) set_window_fullscreen(fullscreen_);
         break;
     case SET_TEXTSPEED:
+        if (wrap) {
+            set_text_speed_ = (set_text_speed_ % 5) + 1;  // 1..5 循环
+            break;
+        }
         set_text_speed_ += dir;
         if (set_text_speed_ < 1) set_text_speed_ = 1;
         if (set_text_speed_ > 5) set_text_speed_ = 5;
         break;
     case SET_AUTOSPEED:
+        if (wrap) {
+            set_auto_speed_ = (set_auto_speed_ + 1) % 3;  // 0..2 循环
+            break;
+        }
         set_auto_speed_ += dir;
         if (set_auto_speed_ < 0) set_auto_speed_ = 0;
         if (set_auto_speed_ > 2) set_auto_speed_ = 2;
         break;
     case SET_MUSIC:
         set_music_ += dir * 10;
-        if (set_music_ < 0) set_music_ = 0;
-        if (set_music_ > 100) set_music_ = 100;
+        if (wrap) {
+            if (set_music_ > 100) set_music_ = 0;
+            if (set_music_ < 0) set_music_ = 100;
+        } else {
+            if (set_music_ < 0) set_music_ = 0;
+            if (set_music_ > 100) set_music_ = 100;
+        }
         audio::set_music_volume(set_music_);
         break;
     case SET_SFX:
         set_sfx_ += dir * 10;
-        if (set_sfx_ < 0) set_sfx_ = 0;
-        if (set_sfx_ > 100) set_sfx_ = 100;
+        if (wrap) {
+            if (set_sfx_ > 100) set_sfx_ = 0;
+            if (set_sfx_ < 0) set_sfx_ = 100;
+        } else {
+            if (set_sfx_ < 0) set_sfx_ = 0;
+            if (set_sfx_ > 100) set_sfx_ = 100;
+        }
         audio::set_sfx_volume(set_sfx_);
         break;
     case SET_SHAKE: set_shake_ = set_shake_ ? 0 : 1; break;
@@ -1775,13 +1793,14 @@ void Game::tick(DWORD now) {
         } else if (!was_done_) {
             was_done_ = true;
             auto_at_ = now_;
-            auto_due_ = auto_mode_ ? now_ + (DWORD)auto_delay_ms() : 0;
+            auto_due_ = 0;
         }
         if (done) {
             if (auto_mode_) {
-                // 到点比较用有符号差值，时钟跨 32 位回绕也不会失效。
-                if (auto_due_ == 0) auto_due_ = now_ + (DWORD)auto_delay_ms();
-                if ((int)(now_ - auto_due_) >= 0) { auto_due_ = 0; advance_story(); return; }
+                // 自动播放不设句间停顿：本页文字出完就接下一句。
+                auto_due_ = 0;
+                advance_story();
+                return;
             } else {
                 auto_due_ = 0;
             }
@@ -1942,11 +1961,14 @@ void Game::on_mouse(int vx, int vy, bool down, bool right) {
         mouse_load(vx, vy);
         break;
     case SCR_SETTINGS: mouse_settings(vx, vy); break;
-    case SCR_ENDINGS: pop_screen(); break;
+    case SCR_ENDINGS:
+        if (on_hit_back(vx, vy)) pop_screen();
+        break;
     case SCR_HELP: {
+        // 右上角返回键统一；底部左右分别是上一页、下一页。
+        if (on_hit_back(vx, vy)) { pop_screen(); break; }
         int b = on_hit_help_btn(vx, vy);
         if (b == 0) { if (help_page_ > 0) --help_page_; }
-        else if (b == 1) { pop_screen(); }
         else if (b == 2) { if (help_page_ + 1 < ON_HELP_PAGES) ++help_page_; else pop_screen(); }
         else if (help_page_ + 1 < ON_HELP_PAGES) ++help_page_; else pop_screen();
         break;
@@ -1957,7 +1979,9 @@ void Game::on_mouse(int vx, int vy, bool down, bool right) {
         if (b >= 0) activate_result(b);
         break;
     }
-    case SCR_BACKLOG: pop_screen(); break;
+    case SCR_BACKLOG:
+        if (on_hit_back(vx, vy)) pop_screen();
+        break;
     case SCR_ERROR: go_title(); break;
     default: break;
     }
@@ -2323,15 +2347,22 @@ void Game::mouse_load(int x, int y) {
     load_path(save_path(load_page_ * 20 + cell));
 }
 void Game::mouse_settings(int x, int y) {
+    if (on_hit_back(x, y)) { pop_screen(); return; }
     int row = on_hit_settings(x, y);
     if (row < 0) return;
     settings_sel_ = row;
     if (row == SET_BACK) { pop_screen(); return; }
+#if ON_TOUCH_UI
+    // 触屏端没有左右箭头：点一下整行循环切换到下一个值。
+    (void)x;
+    adjust_setting(row, +1, true);
+#else
     // 数值画在 x=320 两侧带三角箭头：点左半减、点右半加，两个方向都能调。
     adjust_setting(row, x < 320 ? -1 : +1);
+#endif
 }
 void Game::mouse_chapters(int x, int y) {
-    if (on_hit_back(x, y) || (x >= 406 && x <= 406 + 54 && y >= 3 && y <= 22)) { pop_screen(); return; }
+    if (on_hit_back(x, y)) { pop_screen(); return; }
     int i = on_hit_chapter(x, y, (int)data_.chapter_order.size());
     if (i < 0) return;
     chapter_sel_ = i;
@@ -3217,8 +3248,8 @@ void Game::autoplay_run(const std::string& mode, const std::string& outpath) {
             if (at_choice) {
                 for (int i = 0; i < (int)choice_opts_.size(); ++i) if (choice_enabled_[i]) { choose_option(i); break; }
             }
-            // 快进按钮位于 x 130..238、y 25..49
-            press_at(180, 37);
+            // 快进按钮在底部控制条：x 130..238、y 244..268
+            press_at(180, 256);
             bool held = hold_skip_;
             int m3 = pump(15);
             release_press();
