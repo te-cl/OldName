@@ -1,6 +1,6 @@
 # 《旧名字》Android 版
 
-Android 版是 C++ 原生工程，由 Android NDK 编译 `liboldname.so`，Java 层负责窗口、输入与音频桥接。可安装 APK 见 GitHub Releases，当前版本 `0.2.34`（`versionCode` 234，minSdk 21，targetSdk 34）。
+Android 版是 C++ 原生工程，由 Android NDK 编译 `liboldname.so`，Java 层负责窗口、输入与音频桥接。可安装 APK 见 GitHub Releases，当前版本 `0.2.35`（`versionCode` 235，minSdk 21，targetSdk 34）。
 
 ## 工程结构
 

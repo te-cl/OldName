@@ -10,11 +10,14 @@
 namespace upd {
 
 struct Result {
-    std::string tag;        // 最新版本标签，如 v0.2.34
+    std::string tag;        // 最新版本标签，如 v0.2.35
     std::string html_url;   // 发布页地址
     std::string asset_name; // 选中的安装包文件名
     std::string asset_url;  // 安装包下载地址
-    std::string asset_sha256; // 安装包 SHA256（十六进制小写），来自 latest.json
+    std::string asset_sha256; // 完整安装包 SHA256（十六进制小写），来自 latest.json
+    // Windows 差量更新包（latest.json 的 windows_delta / windows_delta_sha256，可选）
+    std::string delta_url;
+    std::string delta_sha256;
     std::string note;       // 失败原因
     Result() {}
 };
@@ -56,6 +59,12 @@ int run_installer(const std::string& path);
 bool open_url(const std::string& url);
 // 在文件管理器中定位下载好的安装包（仅 Windows 有效）。
 void reveal_file(const std::string& path);
+
+// 应用 Windows 差量更新包（stored zip：target.txt、manifest.txt、files/<相对路径>）。
+// 只覆盖与新版本清单不一致的文件，不运行安装程序。
+// 返回 0 应用完成但需要重启，-1 失败（err 为原因），-2 当前版本过旧、需要改用完整安装包。
+int delta_apply(const std::string& zip_path, const std::string& dest_dir, const std::string& expect_version,
+                std::string& err);
 
 }  // namespace upd
 

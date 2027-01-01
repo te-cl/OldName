@@ -52,11 +52,11 @@ public final class UpdateHelper {
             checkState = 1;
             rTag = ""; rHtml = ""; rAssetName = ""; rAssetUrl = ""; rAssetSha = ""; rNote = "";
             checkCurrent = currentVersion == null ? "" : currentVersion;
-            attemptLeft = 4;
+            attemptLeft = 3;
         }
+        // jsDelivr 的分支缓存可能滞后多个版本（会误报“已是最新”），不参与竞速，只作校验值补拉的备用来源。
         final String[] urls = {
             "https://raw.githubusercontent.com/te-cl/OldName/main/latest.json",
-            "https://cdn.jsdelivr.net/gh/te-cl/OldName@main/latest.json",
             "https://api.github.com/repos/te-cl/OldName/releases?per_page=5",
             "https://github.com/te-cl/OldName/releases.atom"
         };

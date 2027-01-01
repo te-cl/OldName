@@ -137,6 +137,8 @@ bool on_hit_back(int x, int y);
 bool on_hit_backlog_back(int x, int y);
 // 说明页底部按钮，返回 0 上一页、1 返回、2 下一页，未命中 -1。
 int on_hit_help_btn(int x, int y);
+// 内置更新日志的分页总数（由界面绘制模块按嵌入文本排版得出）。
+int on_changelog_pages();
 // 触屏剧情控制条：自动、快进、回顾、更多。返回 0..3，未命中 -1；Windows 下恒为 -1。
 int on_hit_story_bar(int x, int y);
 // “更多”面板：存档、读档、设置、章节、返回主菜单、继续游戏。
@@ -150,7 +152,8 @@ int on_hit_update(int x, int y);
 enum OnScreen {
     SCR_TITLE = 0, SCR_DISCLAIMER, SCR_CHAPTER, SCR_EPIGRAPH, SCR_STORY, SCR_CHOICE, SCR_PUZZLE,
     SCR_ENDING_CARD, SCR_MENU, SCR_SAVE, SCR_LOAD, SCR_SETTINGS, SCR_ENDINGS, SCR_HELP,
-    SCR_CHAPTERS, SCR_ENDING_RESULT, SCR_BACKLOG, SCR_ERROR, SCR_MORE, SCR_CONFIRM_TITLE, SCR_UPDATE
+    SCR_CHAPTERS, SCR_ENDING_RESULT, SCR_BACKLOG, SCR_ERROR, SCR_MORE, SCR_CONFIRM_TITLE, SCR_UPDATE,
+    SCR_CHANGELOG
 };
 // 更新功能（检查更新与下载安装包）在 Windows 与 Android 上提供。
 #if defined(_WIN32) || defined(__ANDROID__)
@@ -164,6 +167,7 @@ enum OnSettingsItem {
     SET_FULLSCREEN = 0, SET_TEXTSPEED, SET_AUTOSPEED, SET_MUSIC, SET_SFX, SET_SHAKE, SET_FLASH,
 #if ON_HAS_UPDATE
     SET_CHECKUPDATE,
+    SET_CHANGELOG,
 #endif
     SET_BACK
 };
@@ -200,7 +204,7 @@ const int ON_SETTINGS_STEP = 21;  // Windows 设置页多两项更新设置
 const int ON_SETTINGS_STEP = 24;
 #endif
 // 当前版本号，更新检查与帮助页共用。
-const char* const ON_VERSION = "0.2.34";
+const char* const ON_VERSION = "0.2.35";
 const int ON_HELP_PAGES = 4;
 const int ON_GRID_X = 16;
 const int ON_GRID_Y = 56;
@@ -361,6 +365,7 @@ private:
     OnSave auto_info_;
     int settings_sel_;
     int help_page_;
+    int changelog_page_;
     int ending_result_sel_;
     int ending_scroll_;
     DWORD ending_scroll_at_;
@@ -380,8 +385,11 @@ private:
     bool upd_auto_started_ = false;   // 本次运行是否已做过启动自动检查
     bool upd_auto_pending_ = false;   // 自动检查进行中
     bool upd_title_hint_ = false;     // 主菜单提示发现新版本
+    bool upd_is_latest_ = false;      // 检查确认已是最新，主菜单左上角显示当前版本
     int upd_state_ = 0;               // 0 空闲 1 检查中 2 已是最新 3 有新版本 4 检查失败 5 下载中 6 下载完成 7 下载失败
     std::string upd_tag_, upd_url_, upd_asset_name_, upd_asset_url_, upd_asset_sha256_, upd_msg_, upd_path_;
+    std::string upd_delta_url_, upd_delta_sha256_;   // Windows 差量更新包（优先于完整安装包）
+    bool upd_use_delta_ = false;                      // 当前下载/完成的是差量包
     long long upd_size_ = 0, upd_got_ = 0;
     int toast_until_;
     std::wstring toast_;
@@ -488,6 +496,7 @@ private:
     void update_tick();
     void mouse_update(int x, int y);
     void key_update(int vk);
+    void start_update_download(bool allow_delta = true);
     void update_action(int slot);
     void story_bar_action(int b);
     void open_load(bool from_menu);
@@ -515,6 +524,7 @@ private:
     void key_settings(int vk);
     void key_chapters(int vk);
     void key_help(int vk);
+    void key_changelog(int vk);
     void key_backlog(int vk);
     int backlog_max_scroll();
     void key_result(int vk);

@@ -1,4 +1,5 @@
 #include "on.h"
+#include "on_update.h"
 #include <cstdio>
 #include <cstring>
 
@@ -312,7 +313,7 @@ static int run_capture(const std::string& dir) {
         "update_check", "update_latest", "update_found", "update_fail", "update_dl", "update_done", "update_dlfail",
         "choice", "choice_disabled", "puzzle", "puzzle_wrong", "puzzle_success",
         "puzzle_P05C", "puzzle_P07W", "puzzle_P09", "puzzle_P11",
-        "save", "load", "load_be", "settings", "endings", "endings_all", "help", "chapters", "ending_card", "ending_result",
+        "save", "load", "load_be", "settings", "endings", "endings_all", "help", "changelog", "chapters", "ending_card", "ending_result",
         "be", "ending", "menu", "backlog",
         "anim:A01", "anim:A02", "anim:A03", "anim:A04", "anim:A05", "anim:A06", "anim:A07", "anim:A08",
         "anim:A09", "anim:A10", "anim:A11", "anim:A12", "anim:A13", "anim:A14", "anim:A15", "anim:A16"
@@ -416,6 +417,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdline, int show) {
     int argc = __argc;
     char** argv = __argv;
     std::string dataOvr, saveOvr, selftestOut, captureDir, playMode, playOut, saveTestOut, gdiBmp, gdiState;
+    std::string deltaZip, deltaDir, deltaVer;
     bool doSelftest = false, doCapture = false, doGdi = false, doPlay = false, doSaveTest = false;
     bool explicitSave = false;
     bool wantWindowed = false;
@@ -436,6 +438,15 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdline, int show) {
         else if (a == "--windowed") wantWindowed = true;
         else if (a == "--fullscreen") wantWindowed = false;
         else if (a == "--runfor" && i + 1 < argc) g_runfor = (DWORD)on_to_int(argv[++i]);
+        else if (a == "--apply-delta" && i + 3 < argc) { deltaZip = argv[++i]; deltaDir = argv[++i]; deltaVer = argv[++i]; }
+    }
+    if (!deltaZip.empty()) {
+        // 差量包应用自测：把结果写入目标目录下的 _delta_result.txt，不启动游戏主流程。
+        std::string err;
+        int r = upd::delta_apply(deltaZip, deltaDir, deltaVer, err);
+        write_text_file(join_path(deltaDir, "_delta_result.txt"),
+                        std::string("result=") + std::to_string(r) + "\nerr=" + err + "\n");
+        return r == 0 ? 0 : (r == -2 ? 2 : 1);
     }
     if (!dataOvr.empty()) set_data_dir(dataOvr);
     std::string work = join_path(exe_dir(), "work");

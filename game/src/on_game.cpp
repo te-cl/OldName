@@ -63,7 +63,7 @@ Game::Game()
       pz_state_(0), pz_wrong_count_(0), pz_scroll_(0), pz_content_h_(0), pz_feedback_at_(0), title_sel_(0), has_continue_(false),
       menu_sel_(0), menu_prev_(SCR_STORY), sub_from_menu_(0), load_page_(0), load_sel_(0),
       save_page_(0), save_sel_(0), confirm_slot_(-1), auto_valid_(false), settings_sel_(0),
-      help_page_(0), ending_result_sel_(0), ending_scroll_(0), ending_scroll_at_(0), ending_scroll_max_(0), chapter_sel_(0), drag_last_y_(0), drag_acc_(0), toast_until_(0), has_saves_cache_(false),
+      help_page_(0), changelog_page_(0), ending_result_sel_(0), ending_scroll_(0), ending_scroll_at_(0), ending_scroll_max_(0), chapter_sel_(0), drag_last_y_(0), drag_acc_(0), toast_until_(0), has_saves_cache_(false),
       set_fullscreen_(1), set_text_speed_(3), set_auto_speed_(1), set_music_(70), set_sfx_(70),
       set_shake_(1), set_flash_(1) {
     name_ = kDefaultName;
@@ -729,6 +729,8 @@ void Game::start_update_check() {
     upd_state_ = 1;
     upd_msg_.clear();
     upd_tag_.clear(); upd_url_.clear(); upd_asset_name_.clear(); upd_asset_url_.clear(); upd_asset_sha256_.clear();
+    upd_delta_url_.clear(); upd_delta_sha256_.clear(); upd_use_delta_ = false;
+    upd_is_latest_ = false;
     upd_got_ = 0; upd_size_ = 0;
     // 正在检查时 check_async 复用已有任务，这里直接轮询那份结果。
     upd::check_async(ON_VERSION);
@@ -743,8 +745,11 @@ void Game::update_tick() {
         if (st == 2) {
             upd_tag_ = r.tag; upd_url_ = r.html_url;
             upd_asset_name_ = r.asset_name; upd_asset_url_ = r.asset_url; upd_asset_sha256_ = r.asset_sha256;
+            upd_delta_url_ = r.delta_url; upd_delta_sha256_ = r.delta_sha256;
             upd_state_ = (upd::compare_version(r.tag, ON_VERSION) > 0) ? 3 : 2;
-            if (upd_state_ == 2) upd_title_hint_ = false;
+            // 无论自动检查还是手动检查，只要发现新版本就保留主菜单提示；确认已是最新则记下最新标记。
+            upd_title_hint_ = (upd_state_ == 3);
+            upd_is_latest_ = (upd_state_ == 2);
         } else if (st == 3) {
             upd_state_ = 4;
             upd_msg_ = r.note.empty() ? "网络不可用" : r.note;
@@ -753,23 +758,59 @@ void Game::update_tick() {
         long long got = 0, total = 0;
         std::string err;
         int st = upd::download_poll(got, total, err);
-        upd_got_ = got;
-        if (total > 0) upd_size_ = total;
-        if (st == 2) upd_state_ = 6;
-        else if (st == 3) { upd_state_ = 7; upd_msg_ = err.empty() ? "下载失败" : err; }
+        if (st != 0) {  // 0 表示没有下载任务（截图/调试态），保留当前显示值
+            upd_got_ = got;
+            if (total > 0) upd_size_ = total;
+            if (st == 2) upd_state_ = 6;
+            else if (st == 3) { upd_state_ = 7; upd_msg_ = err.empty() ? "下载失败" : err; }
+        }
     }
     if (upd_auto_pending_) {
         upd::Result r;
         int st = upd::check_poll(r);
         if (st == 2 || st == 3) {
             upd_auto_pending_ = false;
-            if (st == 2 && upd::compare_version(r.tag, ON_VERSION) > 0) {
-                upd_title_hint_ = true;
-                upd_tag_ = r.tag; upd_url_ = r.html_url;
-                upd_asset_name_ = r.asset_name; upd_asset_url_ = r.asset_url; upd_asset_sha256_ = r.asset_sha256;
+            if (st == 2) {
+                bool newer = upd::compare_version(r.tag, ON_VERSION) > 0;
+                upd_title_hint_ = newer;
+                upd_is_latest_ = !newer;
+                if (newer) {
+                    upd_tag_ = r.tag; upd_url_ = r.html_url;
+                    upd_asset_name_ = r.asset_name; upd_asset_url_ = r.asset_url; upd_asset_sha256_ = r.asset_sha256;
+                    upd_delta_url_ = r.delta_url; upd_delta_sha256_ = r.delta_sha256;
+                }
             }
         }
     }
+#endif
+}
+
+// 开始下载更新：Windows 优先下载差量包（只替换有变化的文件，不重新安装），
+// 没有差量信息时退回完整安装包；Android 始终下载 APK。
+void Game::start_update_download(bool allow_delta) {
+#if ON_HAS_UPDATE
+    std::string url, sha, name;
+#ifdef __ANDROID__
+    (void)allow_delta;
+    url = upd_asset_url_; sha = upd_asset_sha256_; name = upd_asset_name_;
+    upd_use_delta_ = false;
+#else
+    if (allow_delta && !upd_delta_url_.empty() && !upd_delta_sha256_.empty()) {
+        url = upd_delta_url_; sha = upd_delta_sha256_;
+        size_t sl = url.rfind('/');
+        name = (sl == std::string::npos) ? std::string("OldName-delta.zip") : url.substr(sl + 1);
+        upd_use_delta_ = true;
+    } else {
+        url = upd_asset_url_; sha = upd_asset_sha256_; name = upd_asset_name_;
+        upd_use_delta_ = false;
+    }
+#endif
+    upd_got_ = 0; upd_size_ = 0; upd_msg_.clear();
+    if (url.empty()) { upd_state_ = 7; upd_msg_ = "没有可下载的更新包"; return; }
+    if (sha.empty()) { upd_state_ = 7; upd_msg_ = "缺少 SHA256 校验值，无法校验更新包，请打开发布页下载"; return; }
+    upd_path_ = upd_make_path(name);
+    if (upd::download_async(url, upd_path_, 0, sha)) upd_state_ = 5;
+    else { upd_state_ = 7; upd_msg_ = "无法开始下载"; }
 #endif
 }
 
@@ -790,12 +831,7 @@ void Game::update_action(int slot) {
         break;
     case 3:
         if (slot == 0) {
-            if (upd_asset_url_.empty()) { upd_state_ = 7; upd_msg_ = "没有可下载的安装包"; break; }
-            if (upd_asset_sha256_.empty()) { upd_state_ = 7; upd_msg_ = "缺少 SHA256 校验值，无法校验安装包，请打开发布页下载"; break; }
-            upd_path_ = upd_make_path(upd_asset_name_);
-            upd_got_ = 0; upd_size_ = 0; upd_msg_.clear();
-            if (upd::download_async(upd_asset_url_, upd_path_, 0, upd_asset_sha256_)) upd_state_ = 5;
-            else { upd_state_ = 7; upd_msg_ = "无法开始下载"; }
+            start_update_download(true);
         } else if (slot == 1) upd::open_url(page);
         else pop_screen();
         break;
@@ -807,16 +843,35 @@ void Game::update_action(int slot) {
     case 6:
         if (slot == 0) {
             if (upd_path_.empty()) break;
+#ifdef __ANDROID__
             int r = upd::run_installer(upd_path_);
-            if (r == 0) {
-#ifndef __ANDROID__
-                quit_ = true;  // Windows：安装程序接管，退出本程序
-#endif
-            } else if (r == 1) {
+            if (r == 1) {
                 toast(W("请在系统设置中允许安装未知应用，返回后再点一次。"), 2800);
-            } else {
+            } else if (r != 0) {
                 upd_state_ = 7; upd_msg_ = "无法启动安装程序";
             }
+#else
+            if (upd_use_delta_) {
+                std::string ver = upd_tag_;
+                if (!ver.empty() && (ver[0] == 'v' || ver[0] == 'V')) ver = ver.substr(1);
+                std::string err;
+                int r = upd::delta_apply(upd_path_, exe_dir(), ver, err);
+                if (r == 0) {
+                    // 差量包已替换数据文件并排好重启脚本，退出后由脚本替换 OldName.exe 并重新打开。
+                    quit_ = true;
+                } else if (r == -2) {
+                    toast(W("本机版本过旧，改为下载完整安装包"), 2600);
+                    start_update_download(false);
+                } else {
+                    upd_state_ = 7;
+                    upd_msg_ = err.empty() ? "差量更新失败" : err;
+                }
+            } else {
+                int r = upd::run_installer(upd_path_);
+                if (r == 0) quit_ = true;  // 完整安装包接管，退出本程序
+                else { upd_state_ = 7; upd_msg_ = "无法启动安装程序"; }
+            }
+#endif
         } else if (slot == 1) {
 #ifdef __ANDROID__
             // 安卓：再下一次同一个安装包
@@ -833,12 +888,9 @@ void Game::update_action(int slot) {
         break;
     case 7:
         if (slot == 0) {
-            if (!upd_asset_url_.empty()) {
-                if (upd_path_.empty()) upd_path_ = upd_make_path(upd_asset_name_);
-                upd_got_ = 0; upd_size_ = 0; upd_msg_.clear();
-                if (upd::download_async(upd_asset_url_, upd_path_, 0, upd_asset_sha256_)) upd_state_ = 5;
-                else upd_msg_ = "无法开始下载";
-            } else start_update_check();
+            if (!upd_delta_url_.empty() || !upd_asset_url_.empty())
+                start_update_download(upd_use_delta_);
+            else start_update_check();
         } else if (slot == 1) upd::open_url(page);
         else pop_screen();
         break;
@@ -1047,6 +1099,10 @@ void Game::adjust_setting(int item, int dir, bool wrap) {
     case SET_FLASH: set_flash_ = set_flash_ ? 0 : 1; break;
 #if ON_HAS_UPDATE
     case SET_CHECKUPDATE: open_update(); break;
+    case SET_CHANGELOG:
+        push_screen(SCR_CHANGELOG);
+        changelog_page_ = 0;
+        break;
 #endif
     default: break;
     }
@@ -1881,6 +1937,7 @@ void Game::on_key(int vk, bool down) {
         if (vk == VK_ESCAPE || vk == VK_RETURN || vk == VK_SPACE) pop_screen();
         break;
     case SCR_HELP: key_help(vk); break;
+    case SCR_CHANGELOG: key_changelog(vk); break;
     case SCR_CHAPTERS: key_chapters(vk); break;
     case SCR_ENDING_RESULT: key_result(vk); break;
     case SCR_BACKLOG: key_backlog(vk); break;
@@ -1929,6 +1986,10 @@ void Game::on_wheel(int delta) {
     } else if (screen_ == SCR_HELP) {
         if (d > 0) { if (help_page_ > 0) --help_page_; }
         else { if (help_page_ + 1 < ON_HELP_PAGES) ++help_page_; }
+    } else if (screen_ == SCR_CHANGELOG) {
+        int np = on_changelog_pages();
+        if (d > 0) { if (changelog_page_ > 0) --changelog_page_; }
+        else { if (changelog_page_ + 1 < np) ++changelog_page_; }
     } else if (screen_ == SCR_CHAPTERS) {
         int n = (int)data_.chapter_order.size();
         if (n > 0) {
@@ -1952,7 +2013,7 @@ void Game::on_mouse(int vx, int vy, bool down, bool right) {
         case SCR_SAVE:
             if (confirm_slot_ >= 0) confirm_slot_ = -1; else pop_screen();
             break;
-        case SCR_LOAD: case SCR_SETTINGS: case SCR_HELP: case SCR_CHAPTERS:
+        case SCR_LOAD: case SCR_SETTINGS: case SCR_HELP: case SCR_CHANGELOG: case SCR_CHAPTERS:
         case SCR_BACKLOG: case SCR_ENDINGS: case SCR_MENU: case SCR_MORE:
         case SCR_CONFIRM_TITLE: case SCR_UPDATE:
             pop_screen();
@@ -2006,6 +2067,16 @@ void Game::on_mouse(int vx, int vy, bool down, bool right) {
         if (b == 0) { if (help_page_ > 0) --help_page_; }
         else if (b == 2) { if (help_page_ + 1 < ON_HELP_PAGES) ++help_page_; else pop_screen(); }
         else if (help_page_ + 1 < ON_HELP_PAGES) ++help_page_; else pop_screen();
+        break;
+    }
+    case SCR_CHANGELOG: {
+        if (on_hit_back(vx, vy)) { pop_screen(); break; }
+        int np = on_changelog_pages();
+        int b = on_hit_help_btn(vx, vy);
+        if (b == 0) { if (changelog_page_ > 0) --changelog_page_; }
+        else if (b == 2) { if (changelog_page_ + 1 < np) ++changelog_page_; else pop_screen(); }
+        else if (changelog_page_ + 1 < np) ++changelog_page_;
+        else pop_screen();
         break;
     }
     case SCR_CHAPTERS: mouse_chapters(vx, vy); break;
@@ -2232,6 +2303,17 @@ void Game::key_help(int vk) {
         else pop_screen();
     } else if (vk == VK_LEFT || vk == VK_UP || vk == VK_PRIOR) {
         if (help_page_ > 0) --help_page_;
+    }
+}
+
+void Game::key_changelog(int vk) {
+    int np = on_changelog_pages();
+    if (vk == VK_ESCAPE) { pop_screen(); return; }
+    if (vk == VK_RIGHT || vk == VK_DOWN || vk == VK_SPACE || vk == VK_RETURN || vk == VK_NEXT) {
+        if (changelog_page_ + 1 < np) ++changelog_page_;
+        else pop_screen();
+    } else if (vk == VK_LEFT || vk == VK_UP || vk == VK_PRIOR) {
+        if (changelog_page_ > 0) --changelog_page_;
     }
 }
 
@@ -2574,10 +2656,10 @@ void Game::debug_state(const std::string& state) {
     if (state.compare(0, 6, "update") == 0) {
         screen_ = SCR_UPDATE;
         upd_state_ = 1;
-        upd_tag_ = "v0.2.34";
-        upd_url_ = "https://github.com/te-cl/OldName/releases/tag/v0.2.34";
+        upd_tag_ = "v0.2.35";
+        upd_url_ = "https://github.com/te-cl/OldName/releases/tag/v0.2.35";
         upd_asset_name_ = "OldName-0.2.32-setup.exe";
-        upd_asset_url_ = "https://github.com/te-cl/OldName/releases/download/v0.2.34/OldName-0.2.32-setup.exe";
+        upd_asset_url_ = "https://github.com/te-cl/OldName/releases/download/v0.2.35/OldName-0.2.32-setup.exe";
         upd_path_ = "C:////Temp////OldName-0.2.32-setup.exe";
         if (state == "update_latest") upd_state_ = 2;
         else if (state == "update_found") upd_state_ = 3;
@@ -2597,10 +2679,10 @@ void Game::debug_state(const std::string& state) {
     if (state.compare(0, 6, "update") == 0) {
         screen_ = SCR_UPDATE;
         upd_state_ = 1;
-        upd_tag_ = "v0.2.34";
-        upd_url_ = "https://github.com/te-cl/OldName/releases/tag/v0.2.34";
+        upd_tag_ = "v0.2.35";
+        upd_url_ = "https://github.com/te-cl/OldName/releases/tag/v0.2.35";
         upd_asset_name_ = "OldName-0.2.32-setup.exe";
-        upd_asset_url_ = "https://github.com/te-cl/OldName/releases/download/v0.2.34/OldName-0.2.32-setup.exe";
+        upd_asset_url_ = "https://github.com/te-cl/OldName/releases/download/v0.2.35/OldName-0.2.32-setup.exe";
         upd_path_ = "C:////Temp////OldName-0.2.32-setup.exe";
         if (state == "update_latest") upd_state_ = 2;
         else if (state == "update_found") upd_state_ = 3;
@@ -2928,6 +3010,13 @@ void Game::debug_state(const std::string& state) {
         nav_stack_.push_back(SCR_TITLE);
         screen_ = SCR_HELP;
         help_page_ = 0;
+        return;
+    }
+    if (state == "changelog") {
+        nav_stack_.clear();
+        nav_stack_.push_back(SCR_TITLE);
+        screen_ = SCR_CHANGELOG;
+        changelog_page_ = 0;
         return;
     }
     if (state == "chapters") {

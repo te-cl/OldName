@@ -5,7 +5,9 @@
 #include "on_update.h"
 #include <cstdio>
 #include <cstring>
+#include <map>
 #include <string>
+#include <vector>
 #include <shellapi.h>
 
 #ifndef WINAPI
@@ -22,6 +24,7 @@ typedef HINET(WINAPI* PFN_InternetOpenUrlA)(HINET, LPCSTR, LPCSTR, DWORD, DWORD,
 typedef BOOL(WINAPI* PFN_InternetReadFile)(HINET, LPVOID, DWORD, LPDWORD);
 typedef BOOL(WINAPI* PFN_InternetCloseHandle)(HINET);
 typedef BOOL(WINAPI* PFN_InternetSetOptionA)(HINET, DWORD, LPVOID, DWORD);
+typedef BOOL(WINAPI* PFN_HttpQueryInfoA)(HINET, DWORD, LPVOID, LPDWORD, LPDWORD);
 
 struct WinInetApi {
     HMODULE mod;
@@ -30,9 +33,10 @@ struct WinInetApi {
     PFN_InternetReadFile read_file;
     PFN_InternetCloseHandle close_handle;
     PFN_InternetSetOptionA set_option;
+    PFN_HttpQueryInfoA query_info;
     bool tried;
     bool ok;
-    WinInetApi() : mod(0), open(0), open_url(0), read_file(0), close_handle(0), set_option(0), tried(false), ok(false) {}
+    WinInetApi() : mod(0), open(0), open_url(0), read_file(0), close_handle(0), set_option(0), query_info(0), tried(false), ok(false) {}
 };
 
 static WinInetApi g_inet;
@@ -47,6 +51,8 @@ static bool load_inet() {
     g_inet.read_file = (PFN_InternetReadFile)GetProcAddress(m, "InternetReadFile");
     g_inet.close_handle = (PFN_InternetCloseHandle)GetProcAddress(m, "InternetCloseHandle");
     g_inet.set_option = (PFN_InternetSetOptionA)GetProcAddress(m, "InternetSetOptionA");
+    // 可选：用来读取 Content-Length 作为下载进度分母，老系统缺少该导出时退回不显示百分比。
+    g_inet.query_info = (PFN_HttpQueryInfoA)GetProcAddress(m, "HttpQueryInfoA");
     g_inet.mod = m;
     g_inet.ok = g_inet.open && g_inet.open_url && g_inet.read_file && g_inet.close_handle && g_inet.set_option;
     return g_inet.ok;
@@ -59,6 +65,9 @@ static bool g_cs_ready = false;
 struct CheckState {
     volatile LONG state;  // 0 空闲，1 进行中，2 成功，3 失败
     Result result;
+    Result fallback;      // jsDelivr 兜底来源的结果（缓存可能滞后，只在三个实时来源都失败后采用）
+    bool fallback_done;
+    bool fallback_ok;
     unsigned generation;
 };
 static CheckState g_check = {0};
@@ -86,6 +95,7 @@ void init() {
     }
     g_inet.tried = false;
     g_inet.ok = false;
+    g_inet.query_info = 0;
 }
 
 void shutdown() {
@@ -391,8 +401,15 @@ bool parse_latest_json(const std::string& json, Result& out) {
         out.asset_name = (sl == std::string::npos) ? url : url.substr(sl + 1);
         std::string sha;
         if (json_after(json, 0, "windows_setup_sha256", pos, sha)) out.asset_sha256 = sha;
-        return true;
     }
+    // 差量更新包（Windows 优先使用；缺失时退回完整安装包）
+    std::string durl, dsha;
+    if (json_after(json, 0, "windows_delta", pos, durl) && !durl.empty() &&
+        json_after(json, 0, "windows_delta_sha256", pos, dsha) && !dsha.empty()) {
+        out.delta_url = durl;
+        out.delta_sha256 = dsha;
+    }
+    if (!out.asset_url.empty()) return true;
     std::string ver = out.tag;
     if (!ver.empty() && (ver[0] == 'v' || ver[0] == 'V')) ver = ver.substr(1);
     if (ver.empty()) { out.note = "更新信息缺少安装包地址"; return false; }
@@ -423,8 +440,17 @@ static bool read_whole_file(const std::string& path, std::string& out) {
 }
 
 // curl.exe 兜底：Win7 的 WinINet 默认不启用 TLS 1.2，Win10 1803 起自带 curl，用它抢救一手。
+// 下载进度回报：curl 子进程写文件期间按输出文件大小更新已下载字节数。
+static void down_progress_cb(void* ctx, long long got) {
+    (void)ctx;
+    lock();
+    if (got > g_down.got) g_down.got = got;
+    unlock();
+}
+
 static bool curl_get(const std::string& url, const std::string& out_file, std::string& err,
-                     int connect_timeout = 10, int max_time = 25) {
+                     int connect_timeout = 10, int max_time = 25,
+                     void (*on_progress)(void*, long long) = 0, void* prog_ctx = 0) {
     char opt[80];
     sprintf(opt, "--connect-timeout %d --max-time %d", connect_timeout, max_time);
     std::string cmdline = std::string("curl.exe -L -s -S ") + opt + " -A \"OldName-Updater\" -o \"" + out_file + "\" \"" + url + "\"";
@@ -438,8 +464,20 @@ static bool curl_get(const std::string& url, const std::string& out_file, std::s
         err = "curl 不可用";
         return false;
     }
-    DWORD wr = WaitForSingleObject(pi.hProcess, (DWORD)(max_time + 3) * 1000);
-    if (wr != WAIT_OBJECT_0) {
+    const DWORD deadline = (DWORD)(max_time + 3) * 1000;
+    bool finished = false;
+    for (DWORD waited = 0; waited <= deadline; waited += 200) {
+        DWORD wr = WaitForSingleObject(pi.hProcess, 200);
+        if (wr == WAIT_OBJECT_0) { finished = true; break; }
+        if (on_progress) {
+            WIN32_FILE_ATTRIBUTE_DATA fa;
+            if (GetFileAttributesExA(out_file.c_str(), GetFileExInfoStandard, &fa)) {
+                long long sz = ((long long)fa.nFileSizeHigh << 32) | fa.nFileSizeLow;
+                on_progress(prog_ctx, sz);
+            }
+        }
+    }
+    if (!finished) {
         TerminateProcess(pi.hProcess, 1);
         CloseHandle(pi.hThread);
         CloseHandle(pi.hProcess);
@@ -529,7 +567,7 @@ static bool fetch_quick(const std::string& url, std::string& body, std::string& 
     return http_get_small(url, body, err, 4000);
 }
 
-struct CheckJob { std::string url; int kind; std::string current; };  // kind 0 latest.json 1 REST 2 atom
+struct CheckJob { std::string url; int kind; std::string current; bool fallback; };  // kind 0 latest.json 1 REST 2 atom
 
 static DWORD WINAPI check_attempt(LPVOID param) {
     CheckJob* job = (CheckJob*)param;
@@ -547,21 +585,35 @@ static DWORD WINAPI check_attempt(LPVOID param) {
         r = Result();
         r.note = "镜像返回的是旧版本";
     }
-    // REST 与 atom 不带校验值，补拉一次 latest.json 取同一版本的 SHA256；拿不到就不允许下载。
+    // REST 与 atom 不带差量包/校验值，补拉一次 latest.json 取同一版本的附加字段；拿不到就不允许下载。
     if (ok && r.asset_sha256.empty() && job->kind != 0) {
         std::string jb, je;
-        if (fetch_quick("https://raw.githubusercontent.com/te-cl/OldName/main/latest.json", jb, je) ||
-            fetch_quick("https://cdn.jsdelivr.net/gh/te-cl/OldName@main/latest.json", jb, je)) {
+        if (fetch_quick("https://raw.githubusercontent.com/te-cl/OldName/main/latest.json", jb, je)) {
             Result lj;
             if (parse_latest_json(jb, lj) && lj.tag == r.tag) {
                 r.asset_sha256 = lj.asset_sha256;
                 if (r.asset_url.empty()) { r.asset_url = lj.asset_url; r.asset_name = lj.asset_name; }
+                if (r.delta_url.empty()) { r.delta_url = lj.delta_url; r.delta_sha256 = lj.delta_sha256; }
             }
         }
     }
     if (!ok && r.note.empty()) r.note = err.empty() ? "网络不可用" : err;
 
     lock();
+    if (job->fallback) {
+        // jsDelivr 兜底线程：只记录结果；三个实时来源都失败后才由这里或最后一个实时来源收尾。
+        if (ok) g_check.fallback = r;
+        g_check.fallback_ok = ok;
+        g_check.fallback_done = true;
+        if (g_check.state == 1 && g_attempts_left == 0) {
+            g_check.result = ok ? r : Result();
+            if (!ok) g_check.result.note = g_best_note.empty() ? (r.note.empty() ? "网络不可用" : r.note) : g_best_note;
+            InterlockedExchange(&g_check.state, ok ? 2 : 3);
+        }
+        unlock();
+        delete job;
+        return 0;
+    }
     if (ok) {
         if (g_check.state == 1) {
             g_check.result = r;
@@ -571,10 +623,15 @@ static DWORD WINAPI check_attempt(LPVOID param) {
         g_best_note = r.note;
     }
     LONG left = InterlockedDecrement(&g_attempts_left);
-    if (left == 0 && g_check.state == 1) {
-        g_check.result = Result();
-        g_check.result.note = g_best_note.empty() ? "网络不可用" : g_best_note;
-        InterlockedExchange(&g_check.state, 3);
+    if (left == 0 && g_check.state == 1 && g_check.fallback_done) {
+        if (g_check.fallback_ok) {
+            g_check.result = g_check.fallback;
+            InterlockedExchange(&g_check.state, 2);
+        } else {
+            g_check.result = Result();
+            g_check.result.note = g_best_note.empty() ? "网络不可用" : g_best_note;
+            InterlockedExchange(&g_check.state, 3);
+        }
     }
     unlock();
     delete job;
@@ -589,33 +646,51 @@ bool check_async(const std::string& current_version) {
     if (prev != 0) InterlockedExchange(&g_check.state, 1);
     lock();
     g_check.result = Result();
+    g_check.fallback = Result();
+    g_check.fallback_done = false;
+    g_check.fallback_ok = false;
     g_best_note.clear();
-    g_attempts_left = 4;
+    g_attempts_left = 3;
     unlock();
 
-    // 四个来源并行竞速，谁先给出有效结果用谁：两个 CDN 上的 latest.json、
-    // GitHub REST 列表接口、以及 github.com 的 releases.atom。
-    static const char* kUrls[4] = {
-        "https://raw.githubusercontent.com/te-cl/OldName/main/latest.json",
-        "https://cdn.jsdelivr.net/gh/te-cl/OldName@main/latest.json",
-        "https://api.github.com/repos/te-cl/OldName/releases?per_page=5",
-        "https://github.com/te-cl/OldName/releases.atom"
+    // 三个实时来源竞速：raw 上的 latest.json、REST 列表接口、releases.atom，谁先给出有效结果用谁。
+    // jsDelivr 的 @main 分支缓存可能滞后很久（实测曾返回数个版本之前的 latest.json，
+    // 让已检查出“已是最新”而主菜单不提示新版本），所以只作兜底，不参与竞速。
+    struct Src { const char* url; int kind; bool fallback; };
+    static const Src kSrc[4] = {
+        { "https://raw.githubusercontent.com/te-cl/OldName/main/latest.json", 0, false },
+        { "https://api.github.com/repos/te-cl/OldName/releases?per_page=5", 1, false },
+        { "https://github.com/te-cl/OldName/releases.atom", 2, false },
+        { "https://cdn.jsdelivr.net/gh/te-cl/OldName@main/latest.json", 0, true }
     };
     for (int i = 0; i < 4; ++i) {
         CheckJob* job = new CheckJob();
-        job->url = kUrls[i];
-        job->kind = (i < 2) ? 0 : (i == 2 ? 1 : 2);
+        job->url = kSrc[i].url;
+        job->kind = kSrc[i].kind;
+        job->fallback = kSrc[i].fallback;
         job->current = current_version;
         HANDLE th = CreateThread(NULL, 0, check_attempt, job, 0, NULL);
-        if (th) CloseHandle(th);
-        else {
-            delete job;
-            if (InterlockedDecrement(&g_attempts_left) == 0) {
-                lock();
-                g_check.result.note = "无法创建网络线程";
-                InterlockedExchange(&g_check.state, 3);
-                unlock();
+        if (th) { CloseHandle(th); continue; }
+        bool fb = job->fallback;
+        delete job;
+        if (fb) {
+            lock();
+            g_check.fallback_done = true;
+            g_check.fallback_ok = false;
+            unlock();
+        } else if (InterlockedDecrement(&g_attempts_left) == 0) {
+            lock();
+            if (g_check.state == 1) {
+                if (g_check.fallback_done && g_check.fallback_ok) {
+                    g_check.result = g_check.fallback;
+                    InterlockedExchange(&g_check.state, 2);
+                } else {
+                    g_check.result = Result();
+                    g_check.result.note = "无法创建网络线程";
+                    InterlockedExchange(&g_check.state, 3);
+                }
             }
+            unlock();
         }
     }
     return true;
@@ -649,6 +724,24 @@ static DWORD WINAPI download_thread(LPVOID param) {
             g_inet.set_option(h, 6, &to, sizeof(to));
             HINET hu = g_inet.open_url(h, url.c_str(), NULL, 0, 0x80000000u | 0x04000000u, 0);
             if (hu) {
+                // 进度条的分母来自响应头 Content-Length；拿不到就保持 0，由界面显示不确定进度。
+                if (g_inet.query_info) {
+                    char cl[48];
+                    DWORD cblen = sizeof(cl), cidx = 0;
+                    if (g_inet.query_info(hu, 5 /*HTTP_QUERY_CONTENT_LENGTH*/, cl, &cblen, &cidx)) {
+                        long long sz = 0;
+                        bool any = false;
+                        for (DWORD i = 0; i < cblen && cl[i] >= '0' && cl[i] <= '9'; ++i) {
+                            sz = sz * 10 + (cl[i] - '0');
+                            any = true;
+                        }
+                        if (any && sz > 0) {
+                            lock();
+                            g_down.total = sz;
+                            unlock();
+                        }
+                    }
+                }
                 lock();
                 std::string path = g_down.err;  // 下载前把目标路径暂存在 err 字段里传递
                 unlock();
@@ -690,7 +783,7 @@ static DWORD WINAPI download_thread(LPVOID param) {
         unlock();
         std::string cerr;
         DeleteFileA(path.c_str());
-        if (curl_get(url, path, cerr)) {
+        if (curl_get(url, path, cerr, 10, 900, down_progress_cb, 0)) {
             WIN32_FILE_ATTRIBUTE_DATA fa;
             long long sz = 0;
             if (GetFileAttributesExA(path.c_str(), GetFileExInfoStandard, &fa)) {
@@ -779,6 +872,198 @@ int download_poll(long long& got, long long& total, std::string& err) {
 void download_cancel() { g_down_cancel = 1; }
 
 std::string download_dir() { return temp_dir(); }
+
+// ===================== 差量更新包 =====================
+// 差量包是不压缩的 zip（stored）：target.txt（目标版本）、manifest.txt（新版本全部运行文件
+// 的 SHA256 清单）、files/<相对路径>（自上一版本起有变化的文件）。只替换与本机哈希不一致
+// 的文件，不运行安装程序；正在使用的 OldName.exe 由退出后运行的批处理替换并重启。
+static unsigned zip_u16(const std::string& b, size_t p) {
+    return (unsigned)(unsigned char)b[p] | ((unsigned)(unsigned char)b[p + 1] << 8);
+}
+static unsigned long long zip_u32(const std::string& b, size_t p) {
+    return (unsigned long long)(unsigned char)b[p] | ((unsigned long long)(unsigned char)b[p + 1] << 8) |
+           ((unsigned long long)(unsigned char)b[p + 2] << 16) | ((unsigned long long)(unsigned char)b[p + 3] << 24);
+}
+static bool zip_read_stored(const std::string& zip, std::map<std::string, std::string>& out) {
+    out.clear();
+    if (zip.size() < 22) return false;
+    size_t eocd = std::string::npos;
+    size_t low = zip.size() > 65557 ? zip.size() - 65557 : 0;
+    for (size_t p = zip.size() - 22; ; --p) {
+        if (zip_u32(zip, p) == 0x06054b50ull) { eocd = p; break; }
+        if (p == low) break;
+    }
+    if (eocd == std::string::npos) return false;
+    unsigned count = zip_u16(zip, eocd + 10);
+    unsigned long long off = zip_u32(zip, eocd + 16);
+    if (off >= zip.size()) return false;
+    size_t p = (size_t)off;
+    for (unsigned i = 0; i < count; ++i) {
+        if (p + 46 > zip.size() || zip_u32(zip, p) != 0x02014b50ull) return false;
+        unsigned method = zip_u16(zip, p + 10);
+        unsigned long long csize = zip_u32(zip, p + 20);
+        unsigned long long usize = zip_u32(zip, p + 24);
+        size_t nlen = zip_u16(zip, p + 28), elen = zip_u16(zip, p + 30), clen = zip_u16(zip, p + 32);
+        unsigned long long lho = zip_u32(zip, p + 42);
+        if (p + 46 + nlen > zip.size()) return false;
+        std::string name = zip.substr(p + 46, nlen);
+        p += 46 + nlen + elen + clen;
+        if (method != 0 || csize != usize) return false;  // 只接受 stored 条目
+        if (lho + 30 > zip.size() || zip_u32(zip, (size_t)lho) != 0x04034b50ull) return false;
+        size_t ln = zip_u16(zip, (size_t)lho + 26), le = zip_u16(zip, (size_t)lho + 28);
+        size_t data = (size_t)lho + 30 + ln + le;
+        if (data + csize > zip.size()) return false;
+        out[name] = zip.substr(data, (size_t)csize);
+    }
+    return true;
+}
+static std::string bytes_sha256(const std::string& b) {
+    Sha256 c;
+    if (!b.empty()) c.update((const unsigned char*)b.data(), b.size());
+    return c.hex();
+}
+static bool same_hex_ci(const std::string& a, const std::string& b) {
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i < a.size(); ++i) {
+        char x = a[i], y = b[i];
+        if (x >= 'A' && x <= 'F') x = (char)(x - 'A' + 'a');
+        if (y >= 'A' && y <= 'F') y = (char)(y - 'A' + 'a');
+        if (x != y) return false;
+    }
+    return true;
+}
+// 清单与 zip 内的路径是 UTF-8；Windows 的 ANSI 文件接口按系统代码页解释，中文文件名要先转码。
+static std::string utf8_to_ansi(const std::string& s) {
+    if (s.empty()) return s;
+    int wn = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), (int)s.size(), NULL, 0);
+    if (wn <= 0) return s;
+    std::wstring w((size_t)wn, L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, s.c_str(), (int)s.size(), &w[0], wn);
+    int an = WideCharToMultiByte(CP_ACP, 0, w.c_str(), wn, NULL, 0, NULL, NULL);
+    if (an <= 0) return s;
+    std::string a((size_t)an, '\0');
+    WideCharToMultiByte(CP_ACP, 0, w.c_str(), wn, &a[0], an, NULL, NULL);
+    return a;
+}
+static void ensure_parent_dirs(const std::string& path) {
+    for (size_t i = 1; i < path.size(); ++i) {
+        if (path[i] == '\\' || path[i] == '/') {
+            std::string d = path.substr(0, i);
+            if (!d.empty()) CreateDirectoryA(d.c_str(), NULL);
+        }
+    }
+}
+static bool write_file_bytes(const std::string& path, const std::string& data) {
+    ensure_parent_dirs(path);
+    FILE* f = fopen(path.c_str(), "wb");
+    if (!f) return false;
+    bool ok = data.empty() || fwrite(data.data(), 1, data.size(), f) == data.size();
+    if (fclose(f) != 0) ok = false;
+    return ok;
+}
+static std::string path_dir(const std::string& path) {
+    size_t p = path.find_last_of("\\/");
+    return p == std::string::npos ? std::string(".") : path.substr(0, p);
+}
+static std::string path_leaf(const std::string& path) {
+    size_t p = path.find_last_of("\\/");
+    return p == std::string::npos ? path : path.substr(p + 1);
+}
+
+int delta_apply(const std::string& zip_path, const std::string& dest_dir, const std::string& expect_version,
+                std::string& err) {
+    err.clear();
+    std::string zip;
+    if (!read_whole_file(zip_path, zip)) { err = "无法读取更新包"; return -1; }
+    std::map<std::string, std::string> ent;
+    if (!zip_read_stored(zip, ent)) { err = "更新包格式错误"; return -1; }
+    std::map<std::string, std::string>::const_iterator itT = ent.find("target.txt");
+    if (itT == ent.end()) { err = "更新包缺少版本信息"; return -1; }
+    std::string target = itT->second;
+    while (!target.empty() && (target[target.size() - 1] == '\r' || target[target.size() - 1] == '\n' ||
+                               target[target.size() - 1] == ' ')) target.erase(target.size() - 1);
+    if (!expect_version.empty() && target != expect_version) { err = "更新包与发布版本不一致"; return -1; }
+    std::map<std::string, std::string>::const_iterator itM = ent.find("manifest.txt");
+    if (itM == ent.end()) { err = "更新包缺少文件清单"; return -1; }
+    std::string dir = dest_dir;
+    while (dir.size() > 1 && (dir[dir.size() - 1] == '\\' || dir[dir.size() - 1] == '/')) dir.erase(dir.size() - 1);
+    // 逐项比对本机文件：已一致跳过；不一致且差量包里有新文件才替换；两者都不是说明版本太旧。
+    std::vector<std::pair<std::string, std::string> > need;  // 相对路径, 新哈希
+    const std::string& man = itM->second;
+    size_t pos = 0;
+    while (pos < man.size()) {
+        size_t eol = man.find('\n', pos);
+        std::string line = man.substr(pos, eol == std::string::npos ? std::string::npos : eol - pos);
+        pos = eol == std::string::npos ? man.size() : eol + 1;
+        while (!line.empty() && (line[line.size() - 1] == '\r' || line[line.size() - 1] == ' ')) line.erase(line.size() - 1);
+        if (line.size() < 67) continue;
+        std::string sha = line.substr(0, 64);
+        std::string rel = line.substr(66);  // 哈希后跟两个空格
+        if (rel.empty()) continue;
+        std::string dest = dir + "/" + utf8_to_ansi(rel);
+        if (same_hex_ci(file_sha256(dest), sha)) continue;
+        std::map<std::string, std::string>::const_iterator f = ent.find("files/" + rel);
+        if (f == ent.end()) {
+            err = "本机版本过旧，差量包不适用";
+            return -2;
+        }
+        if (!same_hex_ci(bytes_sha256(f->second), sha)) { err = "更新包内容校验失败"; return -1; }
+        need.push_back(std::make_pair(rel, sha));
+    }
+    // 先写新内容到 *.new，全部成功后再改名覆盖，减少中途失败留下的半套文件。
+    bool exe_staged = false;
+    std::string exe_name;
+    for (size_t i = 0; i < need.size(); ++i) {
+        const std::string& rel = need[i].first;
+        std::map<std::string, std::string>::const_iterator f = ent.find("files/" + rel);
+        std::string leaf = path_leaf(rel);
+        std::string dest = dir + "/" + utf8_to_ansi(rel);
+        if (leaf == "OldName.exe") {
+            // 正在运行的 exe 不能直接覆盖，先写成 .new，由退出后的批处理替换。
+            exe_staged = true;
+            exe_name = dir + "\\" + leaf;
+            DeleteFileA((exe_name + ".new").c_str());
+            if (!write_file_bytes(exe_name + ".new", f->second)) { err = "写入失败：" + rel; return -1; }
+            continue;
+        }
+        std::string tmp = dest + ".new";
+        DeleteFileA(tmp.c_str());
+        if (!write_file_bytes(tmp, f->second)) { err = "写入失败：" + rel; return -1; }
+        if (!MoveFileExA(tmp.c_str(), dest.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+            err = "替换失败：" + rel;
+            return -1;
+        }
+    }
+    // 结束后由批处理替换正在运行的 exe（若已暂存）并重新启动游戏。
+    std::string script = temp_dir() + "\\oldname_apply_update.cmd";
+    std::string exe_path = exe_staged ? exe_name : (dir + "\\OldName.exe");
+    std::string exe_new = exe_path + ".new";
+    std::string bat;
+    bat += "@echo off\r\n";
+    bat += "for /l %%i in (1,1,240) do (\r\n";
+    bat += "  if exist \"" + exe_new + "\" move /y \"" + exe_new + "\" \"" + exe_path + "\" >nul 2>nul\r\n";
+    bat += "  if not exist \"" + exe_new + "\" goto run\r\n";
+    bat += "  ping -n 2 127.0.0.1 >nul\r\n";
+    bat += ")\r\n";
+    bat += "exit /b\r\n";
+    bat += ":run\r\n";
+    bat += "start \"\" \"" + exe_path + "\"\r\n";
+    bat += "del \"%~f0\" >nul 2>nul\r\n";
+    if (!write_file_bytes(script, bat)) { err = "无法写入重启脚本"; return -1; }
+    std::string cmd = "cmd.exe /c \"" + script + "\"";
+    STARTUPINFOA si;
+    PROCESS_INFORMATION pi;
+    ZeroMemory(&si, sizeof(si));
+    ZeroMemory(&pi, sizeof(pi));
+    si.cb = sizeof(si);
+    if (!CreateProcessA(NULL, &cmd[0], NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, NULL, &si, &pi)) {
+        err = "无法启动重启脚本";
+        return -1;
+    }
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    return 0;
+}
 
 int run_installer(const std::string& path) {
     HINSTANCE r = ShellExecuteA(NULL, "open", path.c_str(), NULL, NULL, SW_SHOWNORMAL);
