@@ -10,7 +10,7 @@
 namespace upd {
 
 struct Result {
-    std::string tag;        // 最新版本标签，如 v0.2.35
+    std::string tag;        // 最新版本标签，如 v0.2.40
     std::string html_url;   // 发布页地址
     std::string asset_name; // 选中的安装包文件名
     std::string asset_url;  // 安装包下载地址
@@ -18,6 +18,7 @@ struct Result {
     // Windows 差量更新包（latest.json 的 windows_delta / windows_delta_sha256，可选）
     std::string delta_url;
     std::string delta_sha256;
+    long long delta_size = 0; // 差量包字节数（latest.json 的 windows_delta_size，可选）
     std::string note;       // 失败原因
     Result() {}
 };

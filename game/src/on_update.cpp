@@ -408,6 +408,19 @@ bool parse_latest_json(const std::string& json, Result& out) {
         json_after(json, 0, "windows_delta_sha256", pos, dsha) && !dsha.empty()) {
         out.delta_url = durl;
         out.delta_sha256 = dsha;
+        size_t dp = json.find("\"windows_delta_size\"");
+        if (dp != std::string::npos) {
+            size_t c = json.find(':', dp);
+            if (c != std::string::npos) {
+                long long v = 0;
+                bool any = false;
+                for (size_t k = c + 1; k < json.size() && json[k] >= '0' && json[k] <= '9'; ++k) {
+                    v = v * 10 + (json[k] - '0');
+                    any = true;
+                }
+                if (any) out.delta_size = v;
+            }
+        }
     }
     if (!out.asset_url.empty()) return true;
     std::string ver = out.tag;
@@ -593,7 +606,7 @@ static DWORD WINAPI check_attempt(LPVOID param) {
             if (parse_latest_json(jb, lj) && lj.tag == r.tag) {
                 r.asset_sha256 = lj.asset_sha256;
                 if (r.asset_url.empty()) { r.asset_url = lj.asset_url; r.asset_name = lj.asset_name; }
-                if (r.delta_url.empty()) { r.delta_url = lj.delta_url; r.delta_sha256 = lj.delta_sha256; }
+                if (r.delta_url.empty()) { r.delta_url = lj.delta_url; r.delta_sha256 = lj.delta_sha256; r.delta_size = lj.delta_size; }
             }
         }
     }
@@ -1047,6 +1060,7 @@ int delta_apply(const std::string& zip_path, const std::string& dest_dir, const 
     bat += ")\r\n";
     bat += "exit /b\r\n";
     bat += ":run\r\n";
+    bat += "ping -n 2 127.0.0.1 >nul\r\n";
     bat += "start \"\" \"" + exe_path + "\"\r\n";
     bat += "del \"%~f0\" >nul 2>nul\r\n";
     if (!write_file_bytes(script, bat)) { err = "无法写入重启脚本"; return -1; }

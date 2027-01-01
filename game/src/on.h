@@ -204,7 +204,7 @@ const int ON_SETTINGS_STEP = 21;  // Windows 设置页多两项更新设置
 const int ON_SETTINGS_STEP = 24;
 #endif
 // 当前版本号，更新检查与帮助页共用。
-const char* const ON_VERSION = "0.2.35";
+const char* const ON_VERSION = "0.2.40";
 const int ON_HELP_PAGES = 4;
 const int ON_GRID_X = 16;
 const int ON_GRID_Y = 56;
@@ -389,6 +389,7 @@ private:
     int upd_state_ = 0;               // 0 空闲 1 检查中 2 已是最新 3 有新版本 4 检查失败 5 下载中 6 下载完成 7 下载失败
     std::string upd_tag_, upd_url_, upd_asset_name_, upd_asset_url_, upd_asset_sha256_, upd_msg_, upd_path_;
     std::string upd_delta_url_, upd_delta_sha256_;   // Windows 差量更新包（优先于完整安装包）
+    long long upd_delta_size_ = 0;                    // 差量包字节数（仅用于更新页提示）
     bool upd_use_delta_ = false;                      // 当前下载/完成的是差量包
     long long upd_size_ = 0, upd_got_ = 0;
     int toast_until_;

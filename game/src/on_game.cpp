@@ -729,7 +729,7 @@ void Game::start_update_check() {
     upd_state_ = 1;
     upd_msg_.clear();
     upd_tag_.clear(); upd_url_.clear(); upd_asset_name_.clear(); upd_asset_url_.clear(); upd_asset_sha256_.clear();
-    upd_delta_url_.clear(); upd_delta_sha256_.clear(); upd_use_delta_ = false;
+    upd_delta_url_.clear(); upd_delta_sha256_.clear(); upd_delta_size_ = 0; upd_use_delta_ = false;
     upd_is_latest_ = false;
     upd_got_ = 0; upd_size_ = 0;
     // 正在检查时 check_async 复用已有任务，这里直接轮询那份结果。
@@ -745,7 +745,7 @@ void Game::update_tick() {
         if (st == 2) {
             upd_tag_ = r.tag; upd_url_ = r.html_url;
             upd_asset_name_ = r.asset_name; upd_asset_url_ = r.asset_url; upd_asset_sha256_ = r.asset_sha256;
-            upd_delta_url_ = r.delta_url; upd_delta_sha256_ = r.delta_sha256;
+            upd_delta_url_ = r.delta_url; upd_delta_sha256_ = r.delta_sha256; upd_delta_size_ = r.delta_size;
             upd_state_ = (upd::compare_version(r.tag, ON_VERSION) > 0) ? 3 : 2;
             // 无论自动检查还是手动检查，只要发现新版本就保留主菜单提示；确认已是最新则记下最新标记。
             upd_title_hint_ = (upd_state_ == 3);
@@ -777,7 +777,7 @@ void Game::update_tick() {
                 if (newer) {
                     upd_tag_ = r.tag; upd_url_ = r.html_url;
                     upd_asset_name_ = r.asset_name; upd_asset_url_ = r.asset_url; upd_asset_sha256_ = r.asset_sha256;
-                    upd_delta_url_ = r.delta_url; upd_delta_sha256_ = r.delta_sha256;
+                    upd_delta_url_ = r.delta_url; upd_delta_sha256_ = r.delta_sha256; upd_delta_size_ = r.delta_size;
                 }
             }
         }
@@ -2656,16 +2656,19 @@ void Game::debug_state(const std::string& state) {
     if (state.compare(0, 6, "update") == 0) {
         screen_ = SCR_UPDATE;
         upd_state_ = 1;
-        upd_tag_ = "v0.2.35";
-        upd_url_ = "https://github.com/te-cl/OldName/releases/tag/v0.2.35";
-        upd_asset_name_ = "OldName-0.2.32-setup.exe";
-        upd_asset_url_ = "https://github.com/te-cl/OldName/releases/download/v0.2.35/OldName-0.2.32-setup.exe";
-        upd_path_ = "C:////Temp////OldName-0.2.32-setup.exe";
+        upd_tag_ = "v0.2.40";
+        upd_url_ = "https://github.com/te-cl/OldName/releases/tag/v0.2.40";
+        upd_asset_name_ = "OldName-0.2.40-setup.exe";
+        upd_asset_url_ = "https://github.com/te-cl/OldName/releases/download/v0.2.40/OldName-0.2.40-setup.exe";
+        upd_delta_url_ = "https://github.com/te-cl/OldName/releases/download/v0.2.40/OldName-0.2.40-delta.zip";
+        upd_delta_sha256_ = "0000000000000000000000000000000000000000000000000000000000000000";
+        upd_delta_size_ = 1557916;
+        upd_path_ = "C:////Temp////OldName-0.2.40-delta.zip";
         if (state == "update_latest") upd_state_ = 2;
         else if (state == "update_found") upd_state_ = 3;
         else if (state == "update_fail") { upd_state_ = 4; upd_msg_ = "连接失败（12029）"; }
-        else if (state == "update_dl") { upd_state_ = 5; upd_got_ = 43253760; upd_size_ = 103435800; }
-        else if (state == "update_done") upd_state_ = 6;
+        else if (state == "update_dl") { upd_state_ = 5; upd_got_ = 43253760; upd_size_ = 103435800; upd_use_delta_ = false; }
+        else if (state == "update_done") { upd_state_ = 6; upd_use_delta_ = true; }
         else if (state == "update_dlfail") { upd_state_ = 7; upd_msg_ = "下载中断"; }
         return;
     }
@@ -2674,22 +2677,6 @@ void Game::debug_state(const std::string& state) {
         reading_mode_ = false;
         open_more();
         if (state == "quit_confirm") push_screen(SCR_CONFIRM_TITLE);
-        return;
-    }
-    if (state.compare(0, 6, "update") == 0) {
-        screen_ = SCR_UPDATE;
-        upd_state_ = 1;
-        upd_tag_ = "v0.2.35";
-        upd_url_ = "https://github.com/te-cl/OldName/releases/tag/v0.2.35";
-        upd_asset_name_ = "OldName-0.2.32-setup.exe";
-        upd_asset_url_ = "https://github.com/te-cl/OldName/releases/download/v0.2.35/OldName-0.2.32-setup.exe";
-        upd_path_ = "C:////Temp////OldName-0.2.32-setup.exe";
-        if (state == "update_latest") upd_state_ = 2;
-        else if (state == "update_found") upd_state_ = 3;
-        else if (state == "update_fail") { upd_state_ = 4; upd_msg_ = "连接失败（12029）"; }
-        else if (state == "update_dl") { upd_state_ = 5; upd_got_ = 43253760; upd_size_ = 103435800; }
-        else if (state == "update_done") upd_state_ = 6;
-        else if (state == "update_dlfail") { upd_state_ = 7; upd_msg_ = "下载中断"; }
         return;
     }
     if (state == "more" || state == "quit_confirm") {

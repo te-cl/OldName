@@ -1,11 +1,12 @@
 {
-  "version": "0.2.35",
-  "tag": "v0.2.35",
-  "html_url": "https://github.com/te-cl/OldName/releases/tag/v0.2.35",
-  "windows_setup": "https://github.com/te-cl/OldName/releases/download/v0.2.35/OldName-0.2.35-setup.exe",
-  "windows_setup_sha256": "264da97527badf94695d1bfe1bdc8263ea0af5a3cddd94fcbcd3d4c149443552",
-  "windows_delta": "https://github.com/te-cl/OldName/releases/download/v0.2.35/OldName-0.2.35-delta.zip",
-  "windows_delta_sha256": "de31ee299b13977f2d54787c826219b88b24c87e31c0252775191b456d56fd18",
-  "android_apk": "https://github.com/te-cl/OldName/releases/download/v0.2.35/OldName-0.2.35.apk",
-  "android_apk_sha256": "1461dd52198020a29af4da9540be4b44ae3e4672805c58eb0e762c40a4e3f572"
+  "version": "0.2.40",
+  "tag": "v0.2.40",
+  "html_url": "https://github.com/te-cl/OldName/releases/tag/v0.2.40",
+  "windows_setup": "https://github.com/te-cl/OldName/releases/download/v0.2.40/OldName-0.2.40-setup.exe",
+  "windows_setup_sha256": "0ef16420f81e6353fa5ee59c9137caae619decb1069b0d1a8b78fc7d7ed0f04f",
+  "windows_delta": "https://github.com/te-cl/OldName/releases/download/v0.2.40/OldName-0.2.40-delta.zip",
+  "windows_delta_sha256": "8740232fba411f19ecedae9e003b85a947dab8db2a90eee11247ec23350d4b20",
+  "windows_delta_size": 1558453,
+  "android_apk": "https://github.com/te-cl/OldName/releases/download/v0.2.40/OldName-0.2.40.apk",
+  "android_apk_sha256": "64e3a3f390772c10efd71589c074b75fb875c209dd87c52f3199b5b13914c831"
 }

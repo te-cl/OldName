@@ -2122,6 +2122,15 @@ void OnRender::draw_update(Game& g, Surface& s) {
         text_right(s, bx + bw - 14, by + 12, v, RGB(150, 142, 124), FONT_TINY, false);
     }
     int ty = by + 46;
+#ifndef __ANDROID__
+    // Windows 更新优先使用差量包，界面上的文件名与提示也以实际要下载的包为准。
+    std::string win_pkg = g.upd_asset_name_;
+    bool has_delta = !g.upd_delta_url_.empty() && !g.upd_delta_sha256_.empty();
+    if (has_delta) {
+        size_t sl = g.upd_delta_url_.rfind('/');
+        win_pkg = (sl == std::string::npos) ? g.upd_delta_url_ : g.upd_delta_url_.substr(sl + 1);
+    }
+#endif
     std::string title;
     bool bad = (g.upd_state_ == 4 || g.upd_state_ == 7);
     switch (g.upd_state_) {
@@ -2140,29 +2149,21 @@ void OnRender::draw_update(Game& g, Surface& s) {
     }
     if (g.upd_state_ == 1) {
         text_center(s, 240, ty + 32, "正在连接 GitHub Releases", RGB(170, 162, 144), FONT_TINY, false);
-    } else if (g.upd_state_ == 2) {
-        text_center(s, 240, ty + 32, "没有更新的版本可用。", RGB(170, 162, 144), FONT_TINY, false);
     } else if (g.upd_state_ == 3) {
 #ifdef __ANDROID__
         std::string n = g.upd_asset_name_.empty() ? "没有找到 Android 安装包，可在发布页手动下载。" : ("下载文件：" + g.upd_asset_name_);
-        const char* tip = "下载完成后点击“安装新版本”，交给系统安装。";
 #else
-        bool has_delta = !g.upd_delta_url_.empty() && !g.upd_delta_sha256_.empty();
-        std::string shown = g.upd_asset_name_;
-        if (has_delta) {
-            size_t sl = g.upd_delta_url_.rfind('/');
-            shown = (sl == std::string::npos) ? g.upd_delta_url_ : g.upd_delta_url_.substr(sl + 1);
+        std::string n = win_pkg.empty() ? "没有找到 Windows 更新包，可在发布页手动下载。" : ("下载文件：" + win_pkg);
+        if (has_delta && g.upd_delta_size_ > 0) {
+            char sb[32];
+            sprintf(sb, "  %.1f MB", (double)g.upd_delta_size_ / 1048576.0);
+            n += sb;
         }
-        std::string n = shown.empty() ? "没有找到 Windows 更新包，可在发布页手动下载。" : ("下载文件：" + shown);
-        const char* tip = has_delta ? "只下载有变化的文件，完成后自动替换并重启，不会重新安装。"
-                                    : "下载完成后可运行安装包，程序会自动退出。";
 #endif
         text_center(s, 240, ty + 30, w_to_u8(clip8(s, n, FONT_TINY, 320)), RGB(190, 182, 162), FONT_TINY, false);
-        text_center(s, 240, ty + 48, tip, RGB(150, 142, 126), FONT_TINY, false);
     } else if (bad) {
         std::wstring msg = clipw(s, u8_to_w(g.upd_msg_), FONT_TINY, 320);
         art::draw_text(s, 240 - art::text_width(s, msg, FONT_TINY) / 2, ty + 30, msg, RGB(214, 168, 140), FONT_TINY, false);
-        text_center(s, 240, ty + 50, "也可以直接从发布页下载安装包。", RGB(150, 142, 126), FONT_TINY, false);
     } else if (g.upd_state_ == 5) {
         char line[96];
         long long got = g.upd_got_, tot = g.upd_size_;
@@ -2193,14 +2194,12 @@ void OnRender::draw_update(Game& g, Surface& s) {
             fill(s, px + 2 + pos, py + 2, seg, ph - 4, RGB(196, 154, 88));
         }
     } else if (g.upd_state_ == 6) {
-        text_center(s, 240, ty + 30, w_to_u8(clip8(s, g.upd_asset_name_, FONT_TINY, 320)), RGB(190, 182, 162), FONT_TINY, false);
 #ifdef __ANDROID__
-        text_center(s, 240, ty + 48, "点击“安装新版本”会调起系统安装界面。", RGB(150, 142, 126), FONT_TINY, false);
+        std::string done_name = g.upd_asset_name_;
 #else
-        text_center(s, 240, ty + 48, g.upd_use_delta_ ? "点击“立即更新”替换有变化的文件并自动重启。"
-                                                      : "点击“运行安装包”后将退出本程序，装好再重新打开。",
-                    RGB(150, 142, 126), FONT_TINY, false);
+        std::string done_name = g.upd_use_delta_ ? win_pkg : g.upd_asset_name_;
 #endif
+        text_center(s, 240, ty + 30, w_to_u8(clip8(s, done_name, FONT_TINY, 320)), RGB(190, 182, 162), FONT_TINY, false);
     }
     static const int BX[3] = {26, 172, 318};
     const int BW = 136, BY = 232, BH = 22;
@@ -2272,7 +2271,7 @@ static const char* kHelpTitle[ON_HELP_PAGES] = {"内容提示与操作", "存档
 static const char* kHelpText[ON_HELP_PAGES] = {
     "内容提示\n\n本作含有自杀、暴力、政治迫害等虚构情节，可能引起不适。故事发生在完全架空的完美民主共和国，人物、机构、事件均为虚构。如感不适，请停止游玩。\n\n操作\n\nEnter、空格或鼠标左键推进；A 自动播放；按住 Ctrl 快进；Tab 或 L 回顾；Esc 打开菜单；F11 切换全屏；方向键选择，Enter 确定，数字键可直接选择选项。",
     "存档与章节\n\n手动存档 300 格，分 15 页，每次选择前自动存档一次，BE 触发后回到读档界面。章节可自由选择。直接进入的章节无法存档，可点亮结局。存档位于 %APPDATA%\\OldName\\save（不可写时退到程序目录 save），卸载不会删除。\n\n结局\n\n共 61 个结局，包括 10 个主要结局与 51 个分支结局。主菜单“结局”中已点亮显示标题，未解锁显示“未解锁”；统计跨存档保留。",
-    "制作与许可\n\n《旧名字》v0.2.35。Copyright (c) 2026-2027 te-cl。程序源码采用 GNU AGPL-3.0，许可全文见随包 LICENSE。剧本、立绘、背景与界面为原创；立绘与背景由 C++ 代码实时绘制。字体为系统宋体，音效由程序合成；配乐录音来源见 THIRD_PARTY.md，仅供内部试听。\n\n版本与反馈\n\n更新记录见 CHANGELOG.md。如遇存档或显示问题，可切换窗口模式或改读自动存档。",
+    "制作与许可\n\n《旧名字》v0.2.40。Copyright (c) 2026-2027 te-cl。程序源码采用 GNU AGPL-3.0，许可全文见随包 LICENSE。剧本、立绘、背景与界面为原创；立绘与背景由 C++ 代码实时绘制。字体为系统宋体，音效由程序合成；配乐录音来源见 THIRD_PARTY.md，仅供内部试听。\n\n版本与反馈\n\n更新记录见 CHANGELOG.md。如遇存档或显示问题，可切换窗口模式或改读自动存档。",
     "世界观\n\n完美民主共和国，旧称赤旌劳动者共和国。临镜市，铅字巷，铁炉街，蓝杉塔，恒光机电，微光智能，临镜七中。故事从二〇一七年六月的一次统选考开始。\n\n说明\n\n请不要局限于游戏。不妨稍稍关注现实。\n\n免责声明\n\n本故事纯属虚构，与现实中一切人物、团体、事件无关。如有雷同，纯属巧合。本作不代表作者或任何人及组织的政治立场等一切观点态度。"
 };
 
