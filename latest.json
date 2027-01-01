@@ -1,9 +1,9 @@
 {
-  "version": "0.2.33",
-  "tag": "v0.2.33",
-  "html_url": "https://github.com/te-cl/OldName/releases/tag/v0.2.33",
-  "windows_setup": "https://github.com/te-cl/OldName/releases/download/v0.2.33/OldName-0.2.33-setup.exe",
-  "windows_setup_sha256": "e2240271192dd13b5cac7680586eb82f89416e1352580651c922e4148fdffe78",
-  "android_apk": "https://github.com/te-cl/OldName/releases/download/v0.2.33/OldName-0.2.33.apk",
-  "android_apk_sha256": "ed1e3e2e374744475ae3d80ca62a41d8261d0ddbcfc1a4a733aa4a4c1a958695"
+  "version": "0.2.34",
+  "tag": "v0.2.34",
+  "html_url": "https://github.com/te-cl/OldName/releases/tag/v0.2.34",
+  "windows_setup": "https://github.com/te-cl/OldName/releases/download/v0.2.34/OldName-0.2.34-setup.exe",
+  "windows_setup_sha256": "779ab6f83dca2cc01c6a6bc271a335409c1eb01579be950588da7662dfbefddf",
+  "android_apk": "https://github.com/te-cl/OldName/releases/download/v0.2.34/OldName-0.2.34.apk",
+  "android_apk_sha256": "d97e2816154006bebbecb9c6a7ffc15747905f8ca6537f27e9e5aa374ddd4709"
 }

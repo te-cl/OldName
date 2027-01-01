@@ -2574,10 +2574,10 @@ void Game::debug_state(const std::string& state) {
     if (state.compare(0, 6, "update") == 0) {
         screen_ = SCR_UPDATE;
         upd_state_ = 1;
-        upd_tag_ = "v0.2.33";
-        upd_url_ = "https://github.com/te-cl/OldName/releases/tag/v0.2.33";
+        upd_tag_ = "v0.2.34";
+        upd_url_ = "https://github.com/te-cl/OldName/releases/tag/v0.2.34";
         upd_asset_name_ = "OldName-0.2.32-setup.exe";
-        upd_asset_url_ = "https://github.com/te-cl/OldName/releases/download/v0.2.33/OldName-0.2.32-setup.exe";
+        upd_asset_url_ = "https://github.com/te-cl/OldName/releases/download/v0.2.34/OldName-0.2.32-setup.exe";
         upd_path_ = "C:////Temp////OldName-0.2.32-setup.exe";
         if (state == "update_latest") upd_state_ = 2;
         else if (state == "update_found") upd_state_ = 3;
@@ -2597,10 +2597,10 @@ void Game::debug_state(const std::string& state) {
     if (state.compare(0, 6, "update") == 0) {
         screen_ = SCR_UPDATE;
         upd_state_ = 1;
-        upd_tag_ = "v0.2.33";
-        upd_url_ = "https://github.com/te-cl/OldName/releases/tag/v0.2.33";
+        upd_tag_ = "v0.2.34";
+        upd_url_ = "https://github.com/te-cl/OldName/releases/tag/v0.2.34";
         upd_asset_name_ = "OldName-0.2.32-setup.exe";
-        upd_asset_url_ = "https://github.com/te-cl/OldName/releases/download/v0.2.33/OldName-0.2.32-setup.exe";
+        upd_asset_url_ = "https://github.com/te-cl/OldName/releases/download/v0.2.34/OldName-0.2.32-setup.exe";
         upd_path_ = "C:////Temp////OldName-0.2.32-setup.exe";
         if (state == "update_latest") upd_state_ = 2;
         else if (state == "update_found") upd_state_ = 3;

@@ -200,7 +200,7 @@ const int ON_SETTINGS_STEP = 21;  // Windows 设置页多两项更新设置
 const int ON_SETTINGS_STEP = 24;
 #endif
 // 当前版本号，更新检查与帮助页共用。
-const char* const ON_VERSION = "0.2.33";
+const char* const ON_VERSION = "0.2.34";
 const int ON_HELP_PAGES = 4;
 const int ON_GRID_X = 16;
 const int ON_GRID_Y = 56;
