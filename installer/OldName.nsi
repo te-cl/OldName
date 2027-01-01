@@ -25,7 +25,7 @@ Unicode true
 !endif
 
 !define APP_NAME "旧名字"
-!define APP_VERSION "0.2.23"
+!define APP_VERSION "0.2.25"
 !define APP_EXE "OldName.exe"
 !define PUBLISHER "旧名字"
 !define APP_CLASS "OldNameMainWindow"
@@ -36,7 +36,11 @@ Unicode true
 
 Name "${APP_NAME} ${APP_VERSION}"
 Caption "${APP_NAME} ${APP_VERSION} 安装"
+!ifdef NOMUSIC
+OutFile "${OUTDIR}\OldName-${APP_VERSION}-nomusic-setup.exe"
+!else
 OutFile "${OUTDIR}\OldName-${APP_VERSION}-setup.exe"
+!endif
 InstallDir "${DEFAULT_INSTDIR}"
 InstallDirRegKey HKCU "${APP_REG_KEY}" "InstallDir"
 RequestExecutionLevel user
@@ -64,7 +68,11 @@ VIAddVersionKey /LANG=2052 "LegalCopyright" ""
 !define MUI_UNICON "${ICON}"
 
 !define MUI_WELCOMEPAGE_TITLE "安装 ${APP_NAME} ${APP_VERSION}"
+!ifdef NOMUSIC
+!define MUI_WELCOMEPAGE_TEXT "《旧名字》是一部第一人称视觉小说。这是无配乐版，不含 MP3 配乐，程序运行时自动静音，其余内容与普通版一致。安装程序会把程序、运行数据、剧本文本和说明写入当前用户的目录，不需要管理员权限。$\r$\n$\r$\n默认安装位置是 %LOCALAPPDATA%\OldName，也可以在这一步改成别的可写目录。$\r$\n$\r$\n存档与结局统计保存在 %APPDATA%\OldName，卸载时不会删除。$\r$\n$\r$\n单击“下一步”继续。"
+!else
 !define MUI_WELCOMEPAGE_TEXT "《旧名字》是一部第一人称视觉小说。安装程序会把程序、运行数据、剧本文本和说明写入当前用户的目录，不需要管理员权限。$\r$\n$\r$\n默认安装位置是 %LOCALAPPDATA%\OldName，也可以在这一步改成别的可写目录。$\r$\n$\r$\n存档与结局统计保存在 %APPDATA%\OldName，卸载时不会删除。$\r$\n$\r$\n单击“下一步”继续。"
+!endif
 
 !define MUI_DIRECTORYPAGE_TEXT_TOP "选择安装位置。当前用户可写的目录即可，不需要管理员权限。安装不会覆盖或删除已有的存档。"
 

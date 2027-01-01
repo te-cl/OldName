@@ -59,7 +59,7 @@ Game::Game()
       pz_state_(0), pz_wrong_count_(0), pz_scroll_(0), pz_content_h_(0), pz_feedback_at_(0), title_sel_(0), has_continue_(false),
       menu_sel_(0), menu_prev_(SCR_STORY), sub_from_menu_(0), load_page_(0), load_sel_(0),
       save_page_(0), save_sel_(0), confirm_slot_(-1), auto_valid_(false), settings_sel_(0),
-      help_page_(0), ending_result_sel_(0), ending_scroll_(0), ending_scroll_at_(0), ending_scroll_max_(0), chapter_sel_(0), toast_until_(0), has_saves_cache_(false),
+      help_page_(0), ending_result_sel_(0), ending_scroll_(0), ending_scroll_at_(0), ending_scroll_max_(0), chapter_sel_(0), drag_last_y_(0), drag_acc_(0), toast_until_(0), has_saves_cache_(false),
       set_fullscreen_(1), set_text_speed_(3), set_auto_speed_(1), set_music_(70), set_sfx_(70),
       set_shake_(1), set_flash_(1) {
     name_ = kDefaultName;
@@ -727,7 +727,6 @@ void Game::activate_title(int item) {
     case 4: open_endings(); break;
     case 5: open_settings(); break;
     case 6: open_help(); break;
-    case 7: quit_ = true; break;
     default: break;
     }
 }
@@ -1629,6 +1628,7 @@ void Game::on_wheel(int delta) {
 
 void Game::on_mouse(int vx, int vy, bool down, bool right) {
     if (!down) return;
+    if (!right) { drag_last_y_ = vy; drag_acc_ = 0; }
     if (right) {
         switch (screen_) {
         case SCR_STORY:
@@ -1656,12 +1656,20 @@ void Game::on_mouse(int vx, int vy, bool down, bool right) {
     case SCR_PUZZLE: mouse_puzzle(vx, vy); break;
     case SCR_MENU: mouse_menu(vx, vy); break;
     case SCR_SAVE: mouse_save(vx, vy); break;
-    case SCR_LOAD: mouse_load(vx, vy); break;
+    case SCR_LOAD:
+        if (on_hit_back(vx, vy)) { pop_screen(); break; }
+        mouse_load(vx, vy);
+        break;
     case SCR_SETTINGS: mouse_settings(vx, vy); break;
     case SCR_ENDINGS: pop_screen(); break;
-    case SCR_HELP:
-        if (help_page_ + 1 < ON_HELP_PAGES) ++help_page_; else pop_screen();
+    case SCR_HELP: {
+        int b = on_hit_help_btn(vx, vy);
+        if (b == 0) { if (help_page_ > 0) --help_page_; }
+        else if (b == 1) { pop_screen(); }
+        else if (b == 2) { if (help_page_ + 1 < ON_HELP_PAGES) ++help_page_; else pop_screen(); }
+        else if (help_page_ + 1 < ON_HELP_PAGES) ++help_page_; else pop_screen();
         break;
+    }
     case SCR_CHAPTERS: mouse_chapters(vx, vy); break;
     case SCR_ENDING_RESULT: {
         int b = on_hit_result(vx, vy);
@@ -1959,6 +1967,7 @@ void Game::mouse_menu(int x, int y) {
     activate_menu(i);
 }
 void Game::mouse_save(int x, int y) {
+    if (confirm_slot_ < 0 && on_hit_back(x, y)) { pop_screen(); return; }
     if (confirm_slot_ >= 0) {
         int c, r;
         int cell = on_hit_slot(x, y, c, r);
@@ -2022,10 +2031,45 @@ void Game::mouse_settings(int x, int y) {
     adjust_setting(row, x < 240 ? -1 : +1);
 }
 void Game::mouse_chapters(int x, int y) {
+    if (on_hit_back(x, y) || (x >= 406 && x <= 406 + 54 && y >= 3 && y <= 22)) { pop_screen(); return; }
     int i = on_hit_chapter(x, y, (int)data_.chapter_order.size());
     if (i < 0) return;
     chapter_sel_ = i;
     start_chapter_reading(data_.chapter_order[i]);
+}
+
+// ===================== 触屏拖动滚动 =====================
+// 手指在屏幕上滑动时调用，坐标为当前触点在 480x270 画布上的位置。
+// 只有可滚动界面响应：回顾、解谜选项、主要结局宣言。
+void Game::drag_begin(int y) { drag_last_y_ = y; drag_acc_ = 0; }
+
+void Game::on_drag(int x, int y) {
+    (void)x;
+    int dy = y - drag_last_y_;
+    drag_last_y_ = y;
+    if (dy == 0) return;
+    if (screen_ == SCR_BACKLOG) {
+        // 向下拖回看更早的台词：每 18 像素折算一行。
+        drag_acc_ += dy;
+        int steps = drag_acc_ / 18;
+        drag_acc_ -= steps * 18;
+        if (steps == 0) return;
+        backlog_scroll_ += steps;
+        int maxs = backlog_max_scroll();
+        if (backlog_scroll_ > maxs) backlog_scroll_ = maxs;
+        if (backlog_scroll_ < 0) backlog_scroll_ = 0;
+    } else if (screen_ == SCR_PUZZLE && pz_ && pz_state_ == 0) {
+        int view_h = 122;
+        int maxs = pz_content_h_ - view_h;
+        if (maxs < 0) maxs = 0;
+        pz_scroll_ -= dy;
+        if (pz_scroll_ > maxs) pz_scroll_ = maxs;
+        if (pz_scroll_ < 0) pz_scroll_ = 0;
+    } else if (screen_ == SCR_ENDING_RESULT) {
+        ending_scroll_ -= dy;
+        if (ending_scroll_ > ending_scroll_max_) ending_scroll_ = ending_scroll_max_;
+        if (ending_scroll_ < 0) ending_scroll_ = 0;
+    }
 }
 
 // ===================== 渲染 =====================

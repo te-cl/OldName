@@ -1,5 +1,5 @@
 {
-  "version": "0.2.23",
+  "version": "0.2.25",
   "rules": {
     "retry": true,
     "hint_after_wrong": 2,

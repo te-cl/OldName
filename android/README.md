@@ -1,6 +1,6 @@
 # 《旧名字》Android 版
 
-Android 版是 C++ 原生工程，由 Android NDK 编译 `liboldname.so`，Java 层只负责窗口、输入与音频桥接，不再使用 WebView。可安装 APK 见 GitHub Releases，当前版本 `0.2.23`（`versionCode` 223，minSdk 21，targetSdk 34）。
+Android 版是 C++ 原生工程，由 Android NDK 编译 `liboldname.so`，Java 层负责窗口、输入与音频桥接。可安装 APK 见 GitHub Releases，当前版本 `0.2.25`（`versionCode` 225，minSdk 21，targetSdk 34）。
 
 ## 工程结构
 
@@ -14,10 +14,12 @@ Android 版是 C++ 原生工程，由 Android NDK 编译 `liboldname.so`，Java 
 ## 适配与行为
 
 - 画布固定 480×270，按视图尺寸等比缩放并居中，手机、平板与不同宽高比屏幕不变形。画面由 View 的 Canvas 绘制，不使用 SurfaceView 与 ANativeWindow。
-- 首次启动只把 `assets/data/` 顶层文本数据与 `font16.bin` 解包到应用私有目录（不足 1 MB），按版本标记跳过重复解包；MP3 保留在 APK 内以 STORED 方式存放并由 MediaPlayer 直接播放，避免启动黑屏。
+- 首次启动只把 `assets/data/` 的文本数据、`font16.bin` 与版本标记解包到应用私有目录（不足 1 MB），按版本标记跳过重复解包；MP3 保留在 APK 内以 STORED 方式存放并由 MediaPlayer 直接播放。
 - 启动时显示“正在载入”提示，首帧渲染后隐藏；载入失败时在载入页显示原因。
 - 无配乐版本通过 `python build_apk.py --no-music` 生成，文件名带 `-nomusic`，不含 `assets/data/music/`。
-- 点击屏幕推进剧情或触发选项，返回键在游戏内发送 Esc，在标题页连续两次退出。
+- 点击屏幕推进剧情或触发选项。存档、读档、章节、结局界面左上角与说明页底部有“返回”按钮，回顾界面右上角有“返回”按钮；回顾、解谜选项与结局宣言可用手指上下拖动滚动。
+- 返回键在游戏内发送 Esc，在标题页连续两次退出。
+- 首次启动按固定清单逐个复制 `assets/data` 下的 8 个运行时文件，不依赖资产目录枚举；复制失败时载入页显示原因。
 - 切到后台时暂停配乐，返回时恢复；配乐播放状态由 MediaPlayer 维护。
 - 存档位于应用私有目录 `save/`，卸载应用会一并清除。
 

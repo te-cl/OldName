@@ -128,6 +128,11 @@ bool on_hit_page_next(int x, int y);
 int on_hit_settings(int x, int y);
 int on_hit_result(int x, int y);
 int on_hit_chapter(int x, int y, int n);
+// 触屏返回按钮：二级界面左上角标题旁（存档、读档、章节、结局），回顾在右上角，说明在底部中间。
+bool on_hit_back(int x, int y);
+bool on_hit_backlog_back(int x, int y);
+// 说明页底部按钮，返回 0 上一页、1 返回、2 下一页，未命中 -1。
+int on_hit_help_btn(int x, int y);
 
 // ===================== 游戏 =====================
 enum OnScreen {
@@ -141,7 +146,7 @@ enum OnSettingsItem {
     SET_FULLSCREEN = 0, SET_TEXTSPEED, SET_AUTOSPEED, SET_MUSIC, SET_SFX, SET_SHAKE, SET_FLASH, SET_BACK
 };
 
-const int ON_TITLE_COUNT = 8;
+const int ON_TITLE_COUNT = 7;
 const int ON_TITLE_Y = 100;
 const int ON_TITLE_STEP = 17;
 const int ON_MENU_COUNT = 8;
@@ -173,6 +178,8 @@ public:
     void on_char(wchar_t ch);
     void on_mouse(int vx, int vy, bool down, bool right);
     void on_wheel(int delta);
+    void on_drag(int x, int y);
+    void drag_begin(int y);
     void tick(DWORD now);
     void render(Surface& s);
     bool quit() const { return quit_; }
@@ -310,6 +317,7 @@ private:
     DWORD ending_scroll_at_;
     int ending_scroll_max_;
     int chapter_sel_;
+    int drag_last_y_, drag_acc_;
     int toast_until_;
     std::wstring toast_;
     bool has_saves_cache_;

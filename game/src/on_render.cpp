@@ -94,6 +94,12 @@ void text_right(Surface& s, int rx, int y, const std::string& t, DWORD col, Font
     int w = tw8(s, t, f);
     text8(s, rx - w, y, t, col, f, sh);
 }
+// 统一的触屏小按钮：深色底、细边框、居中文字。
+void touch_btn(Surface& s, int x, int y, int w, int h, const std::string& t) {
+    fill(s, x, y, w, h, RGB(24, 27, 34));
+    frame(s, x, y, w, h, RGB(132, 114, 82));
+    text_center(s, x + w / 2, y + (h - 12) / 2, t, RGB(232, 214, 180), FONT_TINY, true);
+}
 
 // 在已排版的页里绘制当前可见字符。reveal<0 表示整页显示。
 void draw_page(Surface& s, const OnTextLayout& lay, int page, int x, int y, int lineh, int reveal, DWORD col, FontId font) {
@@ -385,6 +391,22 @@ int on_hit_chapter(int x, int y, int n) {
     int idx = col * 9 + row;
     if (idx >= n) return -1;
     return idx;
+}
+// 触屏按钮布局。返回键统一放在标题右侧，说明页三个按钮排在底部。
+static const int ON_BACK_X = 62, ON_BACK_Y = 3, ON_BACK_W = 54, ON_BACK_H = 19;
+static const int ON_BACKLOG_BACK_X = 404, ON_BACKLOG_BACK_Y = 4;
+static const int ON_HELP_BTN_Y = 242, ON_HELP_BTN_W = 72, ON_HELP_BTN_H = 18;
+static bool in_rect(int x, int y, int rx, int ry, int rw, int rh) {
+    return x >= rx && x <= rx + rw && y >= ry && y <= ry + rh;
+}
+bool on_hit_back(int x, int y) { return in_rect(x, y, ON_BACK_X, ON_BACK_Y, ON_BACK_W, ON_BACK_H); }
+bool on_hit_backlog_back(int x, int y) { return in_rect(x, y, ON_BACKLOG_BACK_X, ON_BACKLOG_BACK_Y, ON_BACK_W, ON_BACK_H); }
+int on_hit_help_btn(int x, int y) {
+    if (y < ON_HELP_BTN_Y || y > ON_HELP_BTN_Y + ON_HELP_BTN_H) return -1;
+    if (x >= 18 && x <= 18 + ON_HELP_BTN_W) return 0;
+    if (x >= 204 && x <= 204 + ON_HELP_BTN_W) return 1;
+    if (x >= 390 && x <= 390 + ON_HELP_BTN_W) return 2;
+    return -1;
 }
 
 // ===================== 渲染主体 =====================
@@ -747,7 +769,7 @@ void OnRender::draw_title(Game& g, Surface& s) {
     fill(s, 172, 92, 136, 1, RGB(150, 44, 36));
     fill(s, 200, 94, 80, 1, RGB(196, 160, 92));
 
-    static const char* items[ON_TITLE_COUNT] = {"开始游戏", "继续游戏", "读档", "章节", "结局", "设置", "说明", "退出"};
+    static const char* items[ON_TITLE_COUNT] = {"开始游戏", "继续游戏", "读档", "章节", "结局", "设置", "说明"};
     for (int i = 0; i < ON_TITLE_COUNT; ++i) {
         int y = ON_TITLE_Y + i * ON_TITLE_STEP;
         bool dis = (i == 1 && !g.has_continue_);
@@ -1500,6 +1522,7 @@ void OnRender::draw_grid(Game& g, Surface& s, bool saving) {
 
 void OnRender::draw_save(Game& g, Surface& s) {
     text8(s, 16, 8, "存档", RGB(230, 204, 148), FONT_SMALL, true);
+    touch_btn(s, ON_BACK_X, ON_BACK_Y, ON_BACK_W, ON_BACK_H, "返回");
     draw_grid(g, s, true);
     // 翻页按钮
     fill(s, 20, ON_PAGE_BTN_Y, 72, ON_PAGE_BTN_H, RGB(22, 24, 30));
@@ -1517,12 +1540,14 @@ void OnRender::draw_save(Game& g, Surface& s) {
         fill_a(s, 0, 0, 480, 270, RGB(0, 0, 0), 140);
         fill_a(s, 140, 112, 200, 40, RGB(14, 15, 21), 246);
         frame(s, 140, 112, 200, 40, RGB(210, 168, 100));
-        text_center(s, 240, 125, "覆盖这个存档？", RGB(246, 230, 198), FONT_SMALL, true);
+        text_center(s, 240, 118, "覆盖这个存档？", RGB(246, 230, 198), FONT_SMALL, true);
+        text_center(s, 240, 136, "再点一次确认，点别处取消", RGB(176, 168, 150), FONT_TINY, false);
     }
 }
 
 void OnRender::draw_load(Game& g, Surface& s) {
     text8(s, 16, 8, "读档", RGB(230, 204, 148), FONT_SMALL, true);
+    touch_btn(s, ON_BACK_X, ON_BACK_Y, ON_BACK_W, ON_BACK_H, "返回");
     if (!g.load_note_.empty()) text_right(s, 464, 9, w_to_u8(clip8(s, g.load_note_, FONT_TINY, 300)), RGB(236, 206, 140), FONT_TINY, true);
     // 自动存档条
     {
@@ -1603,6 +1628,7 @@ void OnRender::draw_settings(Game& g, Surface& s) {
 // ===================== 结局统计 =====================
 void OnRender::draw_endings(Game& g, Surface& s) {
     text8(s, 16, 6, "结局统计", RGB(230, 204, 148), FONT_SMALL, true);
+    touch_btn(s, 78, ON_BACK_Y, ON_BACK_W, ON_BACK_H, "返回");
     {
         char buf[64];
         sprintf(buf, "已点亮 %d / %d", count_unlocked(g), (int)g.data_.endings.size());
@@ -1639,7 +1665,7 @@ static const char* kHelpTitle[ON_HELP_PAGES] = {"内容提示与操作", "存档
 static const char* kHelpText[ON_HELP_PAGES] = {
     "内容提示\n\n本作含有自杀、暴力、政治迫害等虚构情节，可能引起不适。故事发生在完全架空的完美民主共和国，人物、机构、事件均为虚构。如感不适，请停止游玩。\n\n操作\n\nEnter、空格或鼠标左键推进；A 自动播放；按住 Ctrl 快进；Tab 或 L 回顾；Esc 打开菜单；F11 切换全屏；方向键选择，Enter 确定，数字键可直接选择选项。",
     "存档与章节\n\n手动存档 300 格，分 15 页，每次选择前自动存档一次，BE 触发后回到读档界面。章节可自由选择。直接进入的章节无法存档，可点亮结局。存档位于 %APPDATA%\\OldName\\save（不可写时退到程序目录 save），卸载不会删除。\n\n结局\n\n共 61 个结局，包括 10 个主要结局与 51 个分支结局。主菜单“结局”中已点亮显示标题，未解锁显示“未解锁”；统计跨存档保留。",
-    "制作与许可\n\n《旧名字》v0.2.23。Copyright (c) 2026-2027 te-cl。程序源码采用 GNU AGPL-3.0，许可全文见随包 LICENSE。剧本、立绘、背景与界面为原创；立绘与背景由 C++ 代码实时绘制。字体为系统宋体，音效由程序合成；配乐录音来源见 THIRD_PARTY.md，仅供内部试听。\n\n版本与反馈\n\n更新记录见 CHANGELOG.md。如遇存档或显示问题，可切换窗口模式或改读自动存档。",
+    "制作与许可\n\n《旧名字》v0.2.25。Copyright (c) 2026-2027 te-cl。程序源码采用 GNU AGPL-3.0，许可全文见随包 LICENSE。剧本、立绘、背景与界面为原创；立绘与背景由 C++ 代码实时绘制。字体为系统宋体，音效由程序合成；配乐录音来源见 THIRD_PARTY.md，仅供内部试听。\n\n版本与反馈\n\n更新记录见 CHANGELOG.md。如遇存档或显示问题，可切换窗口模式或改读自动存档。",
     "世界观\n\n完美民主共和国，旧称赤旌劳动者共和国。临镜市，铅字巷，铁炉街，蓝杉塔，恒光机电，微光智能，临镜七中。故事从二〇一七年六月的一次统选考开始。\n\n说明\n\n请不要局限于游戏。不妨稍稍关注现实。\n\n免责声明\n\n本故事纯属虚构，与现实中一切人物、团体、事件无关。如有雷同，纯属巧合。本作不代表作者或任何人及组织的政治立场等一切观点态度。"
 };
 
@@ -1663,7 +1689,12 @@ void OnRender::draw_help(Game& g, Surface& s) {
         if (i == 0) c = RGB(240, 212, 156);
         art::draw_text(s, 32, 42 + i * 14, lay.lines[i], c, FONT_TINY, true);
     }
-    text_center(s, 240, 250, "← → 翻页    Esc 返回", RGB(112, 106, 94), FONT_TINY, false);
+    touch_btn(s, 18, ON_HELP_BTN_Y, ON_HELP_BTN_W, ON_HELP_BTN_H, "上一页");
+    touch_btn(s, 204, ON_HELP_BTN_Y, ON_HELP_BTN_W, ON_HELP_BTN_H, "返回");
+    touch_btn(s, 390, ON_HELP_BTN_Y, ON_HELP_BTN_W, ON_HELP_BTN_H, "下一页");
+    char pg[32];
+    sprintf(pg, "第 %d / %d 页", g.help_page_ + 1, ON_HELP_PAGES);
+    text_center(s, 240, 226, pg, RGB(168, 158, 138), FONT_TINY, false);
 }
 
 // ===================== 章节阅读 =====================
@@ -1675,11 +1706,12 @@ static int chapter_route_kind(const std::string& id) {
 
 void OnRender::draw_chapters(Game& g, Surface& s) {
     text8(s, 18, 8, "章节阅读", RGB(230, 204, 148), FONT_SMALL, true);
+    touch_btn(s, 406, ON_BACK_Y, ON_BACK_W, ON_BACK_H, "返回");
     // 图例：红为工人路线，蓝为资本路线
-    fill(s, 318, 12, 10, 10, RGB(196, 48, 42));
-    art::draw_text(s, 334, 12, u8_to_w("工人路线"), RGB(244, 166, 148), FONT_TINY, true);
-    fill(s, 394, 12, 10, 10, RGB(56, 112, 214));
-    art::draw_text(s, 410, 12, u8_to_w("资本路线"), RGB(158, 196, 255), FONT_TINY, true);
+    fill(s, 150, 12, 10, 10, RGB(196, 48, 42));
+    art::draw_text(s, 166, 12, u8_to_w("工人路线"), RGB(244, 166, 148), FONT_TINY, true);
+    fill(s, 236, 12, 10, 10, RGB(56, 112, 214));
+    art::draw_text(s, 252, 12, u8_to_w("资本路线"), RGB(158, 196, 255), FONT_TINY, true);
     int n = (int)g.data_.chapter_order.size();
     for (int i = 0; i < n && i < 18; ++i) {
         int col = i / 9, row = i % 9;
@@ -1706,7 +1738,7 @@ void OnRender::draw_chapters(Game& g, Surface& s) {
         }
         art::draw_text(s, x, y, clip8(s, label, FONT_SMALL, 198), txt, FONT_SMALL, true);
     }
-    text_center(s, 240, 251, "红色为工人路线，蓝色为资本路线。章节可自由选择，直接进入的章节无法存档，可点亮结局。", RGB(168, 158, 138), FONT_TINY, false);
+    text_center(s, 240, 251, "章节可自由选择，直接进入的章节无法存档，可点亮结局。", RGB(168, 158, 138), FONT_TINY, false);
 }
 
 // ===================== 结局结果 =====================
@@ -1801,7 +1833,8 @@ void OnRender::draw_ending_result(Game& g, Surface& s) {
 // ===================== 回顾 =====================
 void OnRender::draw_backlog(Game& g, Surface& s) {
     text8(s, 20, 9, "回顾", RGB(230, 204, 148), FONT_SMALL, true);
-    text_right(s, 460, 11, "滚轮或 ↑↓ 滚动", RGB(138, 130, 114), FONT_TINY, false);
+    touch_btn(s, ON_BACKLOG_BACK_X, ON_BACKLOG_BACK_Y, ON_BACK_W, ON_BACK_H, "返回");
+    text_center(s, 240, 261, "上下拖动滚动", RGB(116, 110, 98), FONT_TINY, false);
     fill_a(s, 14, 32, 452, 226, RGB(8, 10, 14), 220);
     frame(s, 14, 32, 452, 226, RGB(78, 68, 54));
     std::vector<std::wstring> lines;

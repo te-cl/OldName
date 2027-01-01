@@ -49,31 +49,16 @@ static bool copy_asset_file(AAssetManager* mgr, const std::string& asset_path, c
     return true;
 }
 
-// skip_music：顶层 data 下的 music 目录不解包，配乐由 MediaPlayer 直接从 APK 资产播放。
-static void extract_dir(AAssetManager* mgr, const std::string& asset_dir, const std::string& dst_dir, bool skip_music) {
-    AAssetDir* d = AAssetManager_openDir(mgr, asset_dir.c_str());
-    if (!d) return;
-    const char* name;
-    while ((name = AAssetDir_getNextFileName(d)) != NULL) {
-        if (skip_music && std::string(name) == "music") continue;
-        std::string ap = asset_dir + "/" + name;
-        std::string dp = dst_dir + "/" + name;
-        AAsset* test = AAssetManager_open(mgr, ap.c_str(), AASSET_MODE_STREAMING);
-        if (test) {
-            AAsset_close(test);
-            copy_asset_file(mgr, ap, dp);
-        } else {
-            ensure_dir(dp);
-            extract_dir(mgr, ap, dp, false);
-        }
-    }
-    AAssetDir_close(d);
-}
-
 static std::string read_small_file(const std::string& path) {
     std::string s = read_file(path.c_str());
     return s;
 }
+
+// 运行时只需要这七个文本文件与点阵字模。逐个 AAssetManager_open 复制，不依赖 AAssetDir 列目录：
+// 不同 ROM 的资产目录枚举行为不一致，曾出现枚举不到文件、story.rt 缺失而无法开始的问题。
+static const char* kDataFiles[] = {
+    "story.rt", "puzzles.rt", "endings.rt", "characters.rt", "music.rt", "sfx.rt", "font16.bin", "version.tag"
+};
 
 static void write_marker(const std::string& path, const std::string& text) {
     FILE* f = fopen(path.c_str(), "wb");
@@ -94,7 +79,13 @@ static bool extract_assets(JNIEnv* env, jobject asset_mgr_obj, const std::string
     ensure_dir(data_dst);
     // 只解包不足 1MB 的文本数据与点阵字体。配乐以未压缩资产形式留在 APK 内，
     // 由 MediaPlayer 通过 AssetFileDescriptor 直接播放，避免首次启动复制上百 MB 造成黑屏。
-    extract_dir(mgr, "data", data_dst, true);
+    for (size_t i = 0; i < sizeof(kDataFiles) / sizeof(kDataFiles[0]); ++i) {
+        std::string ap = std::string("data/") + kDataFiles[i];
+        std::string dp = join_path(data_dst, kDataFiles[i]);
+        if (!copy_asset_file(mgr, ap, dp)) {
+            LOGE("asset missing or unwritable: %s", ap.c_str());
+        }
+    }
     // 首次解包后 version.tag 才存在，此时再读取并写入版本标记，避免每次启动重复解包。
     want = read_file(join_path(data_dst, "version.tag").c_str());
     if (!want.empty()) write_marker(marker_path, want);
@@ -105,7 +96,7 @@ static bool extract_assets(JNIEnv* env, jobject asset_mgr_obj, const std::string
 static void to_argb(const Surface& s, jint* out, int count) {
     for (int i = 0; i < count; ++i) {
         DWORD c = s.px[i];
-        out[i] = (jint)(0xFF000000u | ((c & 0xFFu) << 16) | (c & 0xFF00u) | ((c >> 16) & 0xFFu));
+        out[i] = (jint)(0xFF000000u | (c & 0x00FFFFFFu));
     }
 }
 
@@ -260,6 +251,23 @@ JNIEXPORT void JNICALL Java_com_oldname_vn_NativeBridge_nativeTouch(JNIEnv*, jcl
     if (x >= VN_W) x = VN_W - 1;
     if (y >= VN_H) y = VN_H - 1;
     g_game->on_mouse(x, y, true, false);
+}
+
+JNIEXPORT void JNICALL Java_com_oldname_vn_NativeBridge_nativeDragStart(JNIEnv*, jclass, jint x, jint y) {
+    if (!g_game) return;
+    (void)x;
+    if (y < 0) y = 0;
+    if (y >= VN_H) y = VN_H - 1;
+    g_game->drag_begin(y);
+}
+
+JNIEXPORT void JNICALL Java_com_oldname_vn_NativeBridge_nativeDrag(JNIEnv*, jclass, jint x, jint y) {
+    if (!g_game) return;
+    if (x < 0) x = 0;
+    if (y < 0) y = 0;
+    if (x >= VN_W) x = VN_W - 1;
+    if (y >= VN_H) y = VN_H - 1;
+    g_game->on_drag(x, y);
 }
 
 JNIEXPORT jint JNICALL Java_com_oldname_vn_NativeBridge_nativeBack(JNIEnv*, jclass) {

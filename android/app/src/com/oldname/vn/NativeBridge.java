@@ -18,6 +18,10 @@ public final class NativeBridge {
     public static synchronized native int nativeFrame(int[] argb);
     /** 触摸点使用游戏画布坐标，范围 0 到 479、0 到 269。 */
     public static synchronized native void nativeTouch(int x, int y);
+    /** 按下时记录起点，供后续拖动换算位移。 */
+    public static synchronized native void nativeDragStart(int x, int y);
+    /** 拖动滚动，坐标为当前手指位置。 */
+    public static synchronized native void nativeDrag(int x, int y);
     public static synchronized native int nativeBack();
     public static synchronized native void nativePause();
     public static synchronized native void nativeResume();

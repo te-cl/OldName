@@ -41,8 +41,9 @@ public class MainActivity extends Activity {
         final Bitmap bitmap = Bitmap.createBitmap(VN_W, VN_H, Bitmap.Config.ARGB_8888);
         final Paint paint = new Paint();
         final Rect dst = new Rect();
-        float downX = 0f, downY = 0f;
+        float downX = 0f, downY = 0f, lastDragY = 0f;
         boolean hasFrame = false;
+        boolean dragging = false;
 
         GameView(Context ctx) {
             super(ctx);
@@ -91,18 +92,39 @@ public class MainActivity extends Activity {
             canvas.drawBitmap(bitmap, null, dst, paint);
         }
 
-        private void sendTouch(float x, float y) {
-            if (!hasFrame || dst.width() <= 0 || dst.height() <= 0) return;
+        private int mapX(float x) {
             int vx = (int) ((x - dst.left) * VN_W / dst.width());
-            int vy = (int) ((y - dst.top) * VN_H / dst.height());
             if (vx < 0) vx = 0;
-            if (vy < 0) vy = 0;
             if (vx >= VN_W) vx = VN_W - 1;
+            return vx;
+        }
+
+        private int mapY(float y) {
+            int vy = (int) ((y - dst.top) * VN_H / dst.height());
+            if (vy < 0) vy = 0;
             if (vy >= VN_H) vy = VN_H - 1;
+            return vy;
+        }
+
+        private boolean mapped() {
+            return hasFrame && dst.width() > 0 && dst.height() > 0;
+        }
+
+        private void sendTouch(float x, float y) {
+            if (!mapped()) return;
             try {
-                NativeBridge.nativeTouch(vx, vy);
+                NativeBridge.nativeTouch(mapX(x), mapY(y));
             } catch (Throwable t) {
                 android.util.Log.e("OldName", "nativeTouch failed", t);
+            }
+        }
+
+        private void sendDrag(float x, float y) {
+            if (!mapped()) return;
+            try {
+                NativeBridge.nativeDrag(mapX(x), mapY(y));
+            } catch (Throwable t) {
+                android.util.Log.e("OldName", "nativeDrag failed", t);
             }
         }
 
@@ -112,13 +134,43 @@ public class MainActivity extends Activity {
                 case MotionEvent.ACTION_DOWN:
                     downX = ev.getX();
                     downY = ev.getY();
+                    lastDragY = ev.getY();
+                    dragging = false;
+                    if (mapped()) {
+                        try {
+                            NativeBridge.nativeDragStart(mapX(ev.getX()), mapY(ev.getY()));
+                        } catch (Throwable t) {
+                            android.util.Log.e("OldName", "nativeDragStart failed", t);
+                        }
+                    }
                     return true;
-                case MotionEvent.ACTION_UP: {
-                    float dx = ev.getX() - downX;
-                    float dy = ev.getY() - downY;
-                    if (dx * dx + dy * dy < 2500f) sendTouch(ev.getX(), ev.getY());
+                case MotionEvent.ACTION_MOVE: {
+                    // 纵向拖动超过阈值才认定为滚动，避免轻点被当成拖动。
+                    if (!dragging) {
+                        float total = Math.abs(ev.getY() - downY);
+                        if (total > 24f) {
+                            dragging = true;
+                            lastDragY = ev.getY();
+                            sendDrag(ev.getX(), ev.getY());
+                        }
+                    } else if (Math.abs(ev.getY() - lastDragY) >= 4f) {
+                        lastDragY = ev.getY();
+                        sendDrag(ev.getX(), ev.getY());
+                    }
                     return true;
                 }
+                case MotionEvent.ACTION_UP: {
+                    if (!dragging) {
+                        float dx = ev.getX() - downX;
+                        float dy = ev.getY() - downY;
+                        if (dx * dx + dy * dy < 2500f) sendTouch(ev.getX(), ev.getY());
+                    }
+                    dragging = false;
+                    return true;
+                }
+                case MotionEvent.ACTION_CANCEL:
+                    dragging = false;
+                    return true;
                 default:
                     return true;
             }
