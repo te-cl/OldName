@@ -135,12 +135,18 @@ bool on_hit_back(int x, int y);
 bool on_hit_backlog_back(int x, int y);
 // 说明页底部按钮，返回 0 上一页、1 返回、2 下一页，未命中 -1。
 int on_hit_help_btn(int x, int y);
+// 触屏剧情控制条：自动、快进、回顾、更多。返回 0..3，未命中 -1；Windows 下恒为 -1。
+int on_hit_story_bar(int x, int y);
+// “更多”面板：存档、读档、设置、章节、返回主菜单、继续游戏。
+int on_hit_more(int x, int y);
+// 返回主菜单确认框：0 取消、1 确认退出，未命中 -1。
+int on_hit_quit_confirm(int x, int y);
 
 // ===================== 游戏 =====================
 enum OnScreen {
     SCR_TITLE = 0, SCR_DISCLAIMER, SCR_CHAPTER, SCR_EPIGRAPH, SCR_STORY, SCR_CHOICE, SCR_PUZZLE,
     SCR_ENDING_CARD, SCR_MENU, SCR_SAVE, SCR_LOAD, SCR_SETTINGS, SCR_ENDINGS, SCR_HELP,
-    SCR_CHAPTERS, SCR_ENDING_RESULT, SCR_BACKLOG, SCR_ERROR
+    SCR_CHAPTERS, SCR_ENDING_RESULT, SCR_BACKLOG, SCR_ERROR, SCR_MORE, SCR_CONFIRM_TITLE
 };
 enum OnMode { MODE_STORY = 0, MODE_BE = 1, MODE_MAIN = 2 };
 enum OnSubScreen { SUB_NONE = 0, SUB_SAVE, SUB_LOAD, SUB_SETTINGS, SUB_BACKLOG };
@@ -152,6 +158,18 @@ enum OnSettingsItem {
 const int ON_TITLE_COUNT = 8;  // Windows 主菜单保留“退出”
 #else
 const int ON_TITLE_COUNT = 7;  // 触屏端没有独立退出项，标题页连按两次返回键退出
+#endif
+// 触屏剧情控制条：安卓端启用；Windows 下默认关闭，可用 -DOLDNAME_TOUCH_UI 编译预览。
+#if !defined(_WIN32) || defined(OLDNAME_TOUCH_UI)
+#define ON_TOUCH_UI 1
+#else
+#define ON_TOUCH_UI 0
+#endif
+// 触屏剧情控制条：安卓端启用；Windows 下默认关闭，可用 -DOLDNAME_TOUCH_UI 编译预览。
+#if !defined(_WIN32) || defined(OLDNAME_TOUCH_UI)
+#define ON_TOUCH_UI 1
+#else
+#define ON_TOUCH_UI 0
 #endif
 const int ON_TITLE_Y = 100;
 const int ON_TITLE_STEP = 17;
@@ -324,6 +342,11 @@ private:
     int ending_scroll_max_;
     int chapter_sel_;
     int drag_last_y_, drag_acc_;
+    // 标题故障特效：常态故障标题，随机 3 到 8 秒后转红色 ERROR 闪动 2 秒。
+    bool title_err_ = false;
+    DWORD title_err_start_ = 0;
+    DWORD title_fx_t0_ = 0;
+    DWORD title_next_fx_ = 0;
     int toast_until_;
     std::wstring toast_;
     bool has_saves_cache_;
@@ -422,6 +445,8 @@ private:
     void go_title();
     void enter_title();
     void open_menu();
+    void open_more();
+    void story_bar_action(int b);
     void open_load(bool from_menu);
     void open_save();
     void open_settings();
@@ -455,6 +480,7 @@ private:
     void mouse_choice(int x, int y);
     void mouse_puzzle(int x, int y);
     void mouse_menu(int x, int y);
+    void mouse_more(int x, int y);
     void mouse_save(int x, int y);
     void mouse_load(int x, int y);
     void mouse_settings(int x, int y);

@@ -408,6 +408,37 @@ int on_hit_help_btn(int x, int y) {
     if (x >= 390 && x <= 390 + ON_HELP_BTN_W) return 2;
     return -1;
 }
+// 触屏剧情控制条只在非 Windows 端生效。四键等宽：自动、快进、回顾、更多。
+static const int ON_BAR_H = 18;
+static const int ON_BAR_BTN = 120;
+int on_hit_story_bar(int x, int y) {
+#if ON_TOUCH_UI
+    if (y < 0 || y >= ON_BAR_H) return -1;
+    if (x < 0 || x >= ON_BAR_BTN * 4) return -1;
+    return x / ON_BAR_BTN;
+#else
+    (void)x; (void)y;
+    return -1;
+#endif
+}
+// “更多”面板：存档、读档、设置、章节、返回主菜单、继续游戏。
+static const int ON_MORE_X = 136, ON_MORE_W = 208, ON_MORE_Y = 42, ON_MORE_STEP = 24, ON_MORE_COUNT = 6;
+int on_hit_more(int x, int y) {
+    if (x < ON_MORE_X + 6 || x > ON_MORE_X + ON_MORE_W - 6) return -1;
+    for (int i = 0; i < ON_MORE_COUNT; ++i) {
+        int row = ON_MORE_Y + 24 + i * ON_MORE_STEP;
+        if (y >= row - 3 && y <= row + 18) return i;
+    }
+    return -1;
+}
+// 返回主菜单确认框：取消在左、确认退出在右。
+static const int ON_QC_Y = 146, ON_QC_W = 88, ON_QC_H = 20;
+int on_hit_quit_confirm(int x, int y) {
+    if (y < ON_QC_Y || y > ON_QC_Y + ON_QC_H) return -1;
+    if (x >= 140 && x <= 140 + ON_QC_W) return 0;
+    if (x >= 252 && x <= 252 + ON_QC_W) return 1;
+    return -1;
+}
 
 // ===================== 渲染主体 =====================
 struct OnRender {
@@ -437,6 +468,10 @@ struct OnRender {
     static void draw_backlog(Game& g, Surface& s);
     static void draw_error(Game& g, Surface& s);
     static void draw_toast(Game& g, Surface& s);
+    static void draw_title_fx(Game& g, Surface& s, bool error_mode);
+    static void draw_story_bar(Game& g, Surface& s);
+    static void draw_more(Game& g, Surface& s);
+    static void draw_quit_confirm(Game& g, Surface& s);
 };
 
 int OnRender::count_unlocked(const Game& g) {
@@ -457,10 +492,12 @@ void OnRender::draw(Game& g, Surface& s) {
     case SCR_CHAPTER: draw_chapter(g, f); break;
     case SCR_EPIGRAPH: draw_epigraph(g, f); break;
     case SCR_ENDING_CARD: draw_ending_card(g, f); break;
-    case SCR_STORY: draw_story(g, f); break;
-    case SCR_MENU: draw_story(g, f); fill_a(f, 0, 0, 480, 270, RGB(3, 4, 6), 140); draw_menu(g, f); break;
-    case SCR_BACKLOG: draw_story(g, f); fill_a(f, 0, 0, 480, 270, RGB(3, 4, 6), 190); draw_backlog(g, f); break;
-    case SCR_CHOICE: draw_story(g, f); draw_choice(g, f); break;
+    case SCR_STORY: draw_story(g, f); draw_story_bar(g, f); break;
+    case SCR_MENU: draw_story(g, f); draw_story_bar(g, f); fill_a(f, 0, 0, 480, 270, RGB(3, 4, 6), 140); draw_menu(g, f); break;
+    case SCR_BACKLOG: draw_story(g, f); draw_story_bar(g, f); fill_a(f, 0, 0, 480, 270, RGB(3, 4, 6), 190); draw_backlog(g, f); break;
+    case SCR_CHOICE: draw_story(g, f); draw_choice(g, f); draw_story_bar(g, f); break;
+    case SCR_MORE: draw_story(g, f); draw_story_bar(g, f); fill_a(f, 0, 0, 480, 270, RGB(3, 4, 6), 150); draw_more(g, f); break;
+    case SCR_CONFIRM_TITLE: draw_story(g, f); draw_story_bar(g, f); draw_quit_confirm(g, f); break;
     case SCR_PUZZLE: draw_story(g, f); draw_puzzle(g, f); break;
     case SCR_SAVE: draw_backdrop(f, g.now_); draw_save(g, f); break;
     case SCR_LOAD: draw_backdrop(f, g.now_); draw_load(g, f); break;
@@ -525,6 +562,57 @@ void OnRender::draw_toast(Game& g, Surface& s) {
     frame(s, x, 4, w, 22, RGB(190, 150, 84));
     std::wstring t = clipw(s, g.toast_, FONT_SMALL, w - 16);
     art::draw_text(s, x + (w - art::text_width(s, t, FONT_SMALL)) / 2, 9, t, RGB(248, 224, 168), FONT_SMALL, true);
+}
+
+void OnRender::draw_story_bar(Game& g, Surface& s) {
+#if ON_TOUCH_UI
+    fill_a(s, 0, 0, 480, ON_BAR_H, RGB(8, 9, 13), 222);
+    hline(s, 0, ON_BAR_H - 1, 480, RGB(96, 82, 58));
+    static const char* names[4] = {"自动", "快进", "回顾", "更多"};
+    for (int i = 0; i < 4; ++i) {
+        int x = i * ON_BAR_BTN;
+        bool on = (i == 0 && g.auto_mode_) || (i == 1 && g.skip_mode_);
+        if (on) fill(s, x + 1, 1, ON_BAR_BTN - 2, ON_BAR_H - 3, RGB(116, 44, 32));
+        if (i > 0) vline(s, x, 3, ON_BAR_H - 6, RGB(66, 58, 46));
+        std::string label = names[i];
+        if (on) label += " 开";
+        text_center(s, x + ON_BAR_BTN / 2, 3, label, on ? RGB(255, 230, 176) : RGB(226, 216, 196), FONT_SMALL, true);
+    }
+#else
+    (void)g; (void)s;
+#endif
+}
+
+void OnRender::draw_more(Game& g, Surface& s) {
+    int bx = ON_MORE_X, by = ON_MORE_Y, bw = ON_MORE_W, bh = 170;
+    fill_a(s, bx, by, bw, bh, RGB(12, 13, 19), 244);
+    frame(s, bx, by, bw, bh, RGB(130, 108, 74));
+    frame(s, bx + 1, by + 1, bw - 2, bh - 2, RGB(58, 48, 36));
+    fill(s, bx, by, bw, 2, RGB(190, 154, 92));
+    text_center(s, 240, by + 7, "更多", RGB(230, 196, 132), FONT_SMALL, true);
+    static const char* items[ON_MORE_COUNT] = {"存档", "读档", "设置", "章节", "返回主菜单", "继续游戏"};
+    bool can_save = (g.mode_ == MODE_STORY && !g.reading_mode_);
+    for (int i = 0; i < ON_MORE_COUNT; ++i) {
+        int y = ON_MORE_Y + 24 + i * ON_MORE_STEP;
+        if (i == 4) hline(s, bx + 22, y - 5, bw - 44, RGB(70, 58, 44));
+        DWORD col = (i == 4) ? RGB(238, 142, 122) : ((i == 0 && !can_save) ? RGB(96, 92, 86) : RGB(232, 224, 206));
+        std::wstring it = u8_to_w(items[i]);
+        int w = art::text_width(s, it, FONT_SMALL);
+        art::draw_text(s, 240 - w / 2, y, it, col, FONT_SMALL, true);
+    }
+}
+
+void OnRender::draw_quit_confirm(Game& g, Surface& s) {
+    (void)g;
+    fill_a(s, 0, 0, 480, 270, RGB(0, 0, 0), 150);
+    int bx = 112, by = 88, bw = 256, bh = 96;
+    fill_a(s, bx, by, bw, bh, RGB(14, 15, 21), 248);
+    frame(s, bx, by, bw, bh, RGB(200, 158, 96));
+    fill(s, bx, by, bw, 2, RGB(214, 120, 96));
+    text_center(s, 240, by + 12, "返回主菜单？", RGB(246, 230, 198), FONT_SMALL, true);
+    text_center(s, 240, by + 32, "当前未保存的进度将丢失。", RGB(186, 176, 156), FONT_TINY, false);
+    touch_btn(s, 140, ON_QC_Y, ON_QC_W, ON_QC_H, "取消");
+    touch_btn(s, 252, ON_QC_Y, ON_QC_W, ON_QC_H, "确认退出");
 }
 
 // 主菜单下方地面：白色瓷砖地面，覆盖不规则血迹。用密度场合成血泊、墙根积血、
@@ -718,6 +806,142 @@ static void draw_title_ground(Surface& s) {
     }
 }
 
+// ===================== 标题故障特效 =====================
+// 主菜单标题的赛博故障效果，参考 cyber_glitch：RGB 色差、横向撕裂、扫描线、
+// 噪点与青品黄色块。常态是带轻微故障的「旧名字」，随机 3 到 8 秒后整块变成
+// 红色 ERROR 闪动 2 秒，再恢复。文字遮罩只生成一次，之后逐帧在夜空背景上叠加。
+namespace {
+const int TFX_X0 = 112, TFX_X1 = 368, TFX_Y0 = 22, TFX_Y1 = 90;
+
+struct TitleFxCache {
+    std::vector<unsigned char> title_lum, error_lum;
+    bool built;
+    TitleFxCache() : built(false) {}
+};
+TitleFxCache g_tfx;
+
+inline unsigned int tfx_rand(unsigned int& st) {
+    st = st * 1664525u + 1013904223u;
+    return st >> 8;
+}
+
+inline int tfx_at(const std::vector<unsigned char>& lum, int x, int y) {
+    if (x < 0 || x >= 480 || y < 0 || y >= 270) return 0;
+    return lum[(size_t)y * 480 + x];
+}
+
+void tfx_build() {
+    if (g_tfx.built) return;
+    g_tfx.built = true;
+    g_tfx.title_lum.assign(480 * 270, 0);
+    g_tfx.error_lum.assign(480 * 270, 0);
+    Surface tmp;
+    tmp.create(480, 270);
+    {
+        std::wstring wt = u8_to_w("旧名字");
+        int tw = art::text_width(tmp, wt, FONT_BIG);
+        art::draw_text(tmp, (480 - tw) / 2, 34, wt, RGB(255, 255, 255), FONT_BIG, false);
+    }
+    for (int i = 0; i < 480 * 270; ++i) g_tfx.title_lum[i] = (unsigned char)((tmp.px[i] >> 16) & 0xFF);
+    tmp.clear(0);
+    {
+        std::wstring we = u8_to_w("ERROR");
+        int tw = art::text_width(tmp, we, FONT_BIG);
+        art::draw_text(tmp, (480 - tw) / 2, 34, we, RGB(255, 255, 255), FONT_BIG, false);
+    }
+    for (int i = 0; i < 480 * 270; ++i) g_tfx.error_lum[i] = (unsigned char)((tmp.px[i] >> 16) & 0xFF);
+    tmp.destroy();
+}
+}  // namespace
+
+// 在已画好的夜空上叠加故障标题。error_mode 为真时画红色 ERROR。
+void OnRender::draw_title_fx(Game& g, Surface& s, bool error_mode) {
+    tfx_build();
+    const std::vector<unsigned char>& lum = error_mode ? g_tfx.error_lum : g_tfx.title_lum;
+    DWORD now = g.now_;
+    unsigned int seed = now * 2654435761u + (error_mode ? 0x9E3779B9u : 0x1234567u);
+    DWORD phase = now - (error_mode ? g.title_err_start_ : g.title_fx_t0_);
+    if (!error_mode && phase > 60000u) phase = 0;
+    double t = (double)phase / 1000.0;
+    double pulse = fabs(sin(t * 2.8));
+
+    // ERROR 阶段以约 7 Hz 通断闪动，偶发丢帧，强度随帧抖动。
+    double flash = 1.0;
+    if (error_mode) {
+        bool on = (((phase / 70) & 1) == 0);
+        if ((tfx_rand(seed) % 23) == 0) on = !on;
+        if (!on) return;
+        flash = 0.72 + 0.28 * (double)(tfx_rand(seed) % 100) / 100.0;
+    }
+
+    int amp = error_mode ? (9 + (int)(9 * pulse) + (int)(tfx_rand(seed) % 8))
+                         : (1 + (int)(6 * pulse) + (int)(tfx_rand(seed) % 2));
+    int drx = -amp, dbx = amp;
+    int dry = (int)(tfx_rand(seed) % 3) - 1;
+    int dgy = (int)(tfx_rand(seed) % 3) - 1;
+    double cr = 255.0;
+    double cg = error_mode ? 44.0 : 238.0;
+    double cb = error_mode ? 48.0 : 196.0;
+    double glow = error_mode ? 0.50 : 0.30;
+    double scan = error_mode ? 0.70 : 0.82;
+
+    // 横向撕裂：普通状态约三成帧出现 1 到 2 条，ERROR 阶段每帧 2 到 4 条。
+    int shift[TFX_Y1 - TFX_Y0];
+    for (int i = 0; i < TFX_Y1 - TFX_Y0; ++i) shift[i] = 0;
+    int ns = error_mode ? (2 + (int)(tfx_rand(seed) % 3))
+                        : (((tfx_rand(seed) % 10) < 3) ? 1 + (int)(tfx_rand(seed) % 2) : 0);
+    for (int k = 0; k < ns; ++k) {
+        int y0 = TFX_Y0 + (int)(tfx_rand(seed) % (unsigned)(TFX_Y1 - TFX_Y0 - 4));
+        int h = 2 + (int)(tfx_rand(seed) % (error_mode ? 9u : 5u));
+        int dx = (int)(tfx_rand(seed) % (unsigned)(error_mode ? 61 : 27)) - (error_mode ? 30 : 13);
+        for (int y = y0; y < y0 + h && y < TFX_Y1; ++y) shift[y - TFX_Y0] = dx;
+    }
+
+    for (int y = TFX_Y0; y < TFX_Y1; ++y) {
+        int sh = shift[y - TFX_Y0];
+        double line = ((y & 1) ? scan : 1.0) * flash;
+        for (int x = TFX_X0; x < TFX_X1; ++x) {
+            int sx = x - sh;
+            int ar = tfx_at(lum, sx + drx, y + dry);
+            int ag = tfx_at(lum, sx, y);
+            int ab = tfx_at(lum, sx + dbx, y + dgy);
+            if (ar < 5 && ag < 5 && ab < 5) continue;
+            int hsum = tfx_at(lum, sx - 3, y) + tfx_at(lum, sx + 3, y) +
+                       tfx_at(lum, sx, y - 3) + tfx_at(lum, sx, y + 3);
+            double halo = glow * hsum / (255.0 * 4.0);
+            DWORD bgc = s.px[(size_t)y * 480 + x];
+            int br = (int)((bgc >> 16) & 0xFF), bg = (int)((bgc >> 8) & 0xFF), bb = (int)(bgc & 0xFF);
+            int rr = br + (int)(((ar / 255.0) * cr + halo * cr * 0.9) * line);
+            int gg = bg + (int)(((ag / 255.0) * cg + halo * cg * 0.9) * line);
+            int b2 = bb + (int)(((ab / 255.0) * cb + halo * cb * 0.9) * line);
+            if ((tfx_rand(seed) % 41) == 0) { rr += 70; gg += 70; b2 += 70; }
+            if (rr > 255) rr = 255;
+            if (gg > 255) gg = 255;
+            if (b2 > 255) b2 = 255;
+            s.px[(size_t)y * 480 + x] = RGB(rr, gg, b2);
+        }
+    }
+
+    // 故障色块：青、品红、黄。普通状态偶尔出现，ERROR 阶段更密且偏红。
+    int blk_chance = error_mode ? 3 : 9;
+    if ((tfx_rand(seed) % (unsigned)blk_chance) == 0) {
+        static const DWORD cols[3] = {RGB(0, 240, 255), RGB(255, 0, 60), RGB(252, 238, 9)};
+        int n = 1 + (int)(tfx_rand(seed) % 2);
+        for (int k = 0; k < n; ++k) {
+            int bw = 8 + (int)(tfx_rand(seed) % 26);
+            int bh = 1 + (int)(tfx_rand(seed) % 3);
+            int bx = TFX_X0 + (int)(tfx_rand(seed) % (unsigned)(TFX_X1 - TFX_X0 - bw));
+            int by = TFX_Y0 + (int)(tfx_rand(seed) % (unsigned)(TFX_Y1 - TFX_Y0 - bh));
+            DWORD c = cols[tfx_rand(seed) % 3];
+            int r0 = (int)((c >> 16) & 0xFF), g0 = (int)((c >> 8) & 0xFF), b0 = (int)(c & 0xFF);
+            if (error_mode) { g0 = (int)(g0 * 0.4); b0 = (int)(b0 * 0.4); }
+            for (int yy = by; yy < by + bh; ++yy)
+                for (int xx = bx; xx < bx + bw; ++xx)
+                    s.px[(size_t)yy * 480 + xx] = RGB(r0, g0, b0);
+        }
+    }
+}
+
 void OnRender::draw_title(Game& g, Surface& s) {
     // 夜空与城市
     vgrad(s, 0, 0, 480, 270, RGB(6, 9, 14), RGB(24, 14, 15));
@@ -760,14 +984,8 @@ void OnRender::draw_title(Game& g, Surface& s) {
     }
     fill(s, 366, 34, 3, 206, RGB(62, 54, 40));
     oldname_art::draw_oldflag(s, 369, 40, 96, 64, g.now_);
-    // 标题
-    std::string title = "旧名字";
-    std::wstring wt = u8_to_w(title);
-    int tw = art::text_width(s, wt, FONT_BIG);
-    int tx = (480 - tw) / 2;
-    art::draw_text(s, tx + 3, 37, wt, RGB(54, 18, 18), FONT_BIG, false);
-    art::draw_text(s, tx + 1, 35, wt, RGB(60, 22, 20), FONT_BIG, false);
-    art::draw_text(s, tx, 34, wt, RGB(244, 233, 210), FONT_BIG, true);
+    // 标题：故障特效。常态为带故障的「旧名字」，随机时长后变为红色 ERROR 闪动 2 秒。
+    draw_title_fx(g, s, g.title_err_);
     fill(s, 172, 92, 136, 1, RGB(150, 44, 36));
     fill(s, 200, 94, 80, 1, RGB(196, 160, 92));
 
@@ -953,6 +1171,9 @@ void OnRender::draw_upper(Game& g, Surface& s) {
     if (p < 0 || p >= lay.pages()) return;
     int n = lay.page_count[p];
     int x = 8, y = 4, w = 464;
+#if ON_TOUCH_UI
+    y = 22;  // 顶部有触屏控制条
+#endif
     int h = n * 14 + 14;
     fill_a(s, x, y, w, h, RGB(7, 14, 24), 210);
     frame(s, x, y, w, h, RGB(54, 72, 94));
@@ -1671,7 +1892,7 @@ static const char* kHelpTitle[ON_HELP_PAGES] = {"内容提示与操作", "存档
 static const char* kHelpText[ON_HELP_PAGES] = {
     "内容提示\n\n本作含有自杀、暴力、政治迫害等虚构情节，可能引起不适。故事发生在完全架空的完美民主共和国，人物、机构、事件均为虚构。如感不适，请停止游玩。\n\n操作\n\nEnter、空格或鼠标左键推进；A 自动播放；按住 Ctrl 快进；Tab 或 L 回顾；Esc 打开菜单；F11 切换全屏；方向键选择，Enter 确定，数字键可直接选择选项。",
     "存档与章节\n\n手动存档 300 格，分 15 页，每次选择前自动存档一次，BE 触发后回到读档界面。章节可自由选择。直接进入的章节无法存档，可点亮结局。存档位于 %APPDATA%\\OldName\\save（不可写时退到程序目录 save），卸载不会删除。\n\n结局\n\n共 61 个结局，包括 10 个主要结局与 51 个分支结局。主菜单“结局”中已点亮显示标题，未解锁显示“未解锁”；统计跨存档保留。",
-    "制作与许可\n\n《旧名字》v0.2.26。Copyright (c) 2026-2027 te-cl。程序源码采用 GNU AGPL-3.0，许可全文见随包 LICENSE。剧本、立绘、背景与界面为原创；立绘与背景由 C++ 代码实时绘制。字体为系统宋体，音效由程序合成；配乐录音来源见 THIRD_PARTY.md，仅供内部试听。\n\n版本与反馈\n\n更新记录见 CHANGELOG.md。如遇存档或显示问题，可切换窗口模式或改读自动存档。",
+    "制作与许可\n\n《旧名字》v0.2.27。Copyright (c) 2026-2027 te-cl。程序源码采用 GNU AGPL-3.0，许可全文见随包 LICENSE。剧本、立绘、背景与界面为原创；立绘与背景由 C++ 代码实时绘制。字体为系统宋体，音效由程序合成；配乐录音来源见 THIRD_PARTY.md，仅供内部试听。\n\n版本与反馈\n\n更新记录见 CHANGELOG.md。如遇存档或显示问题，可切换窗口模式或改读自动存档。",
     "世界观\n\n完美民主共和国，旧称赤旌劳动者共和国。临镜市，铅字巷，铁炉街，蓝杉塔，恒光机电，微光智能，临镜七中。故事从二〇一七年六月的一次统选考开始。\n\n说明\n\n请不要局限于游戏。不妨稍稍关注现实。\n\n免责声明\n\n本故事纯属虚构，与现实中一切人物、团体、事件无关。如有雷同，纯属巧合。本作不代表作者或任何人及组织的政治立场等一切观点态度。"
 };
 

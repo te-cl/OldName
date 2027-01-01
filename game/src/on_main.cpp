@@ -305,7 +305,9 @@ static int run_capture(const std::string& dir) {
     Surface s;
     s.create(VN_W, VN_H);
     static const char* states[] = {
-        "title", "disclaimer", "chapter", "epigraph", "gunquote", "story", "story_say", "phone", "tv", "screen", "radio",
+        "title", "title_err", "title_err_off", "disclaimer", "chapter", "epigraph", "gunquote", "story", "story_say", "phone", "tv", "screen", "radio",
+        "more", "quit_confirm",
+        "more", "quit_confirm",
         "choice", "choice_disabled", "puzzle", "puzzle_wrong", "puzzle_success",
         "save", "load", "load_be", "settings", "endings", "endings_all", "help", "chapters", "ending_card", "ending_result",
         "be", "ending", "menu", "backlog",
