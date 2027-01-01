@@ -39,7 +39,7 @@ if errorlevel 1 exit /b 1
 set "ART=on_art_fallback"
 if exist "%SRC%\art_oldname.cpp" set "ART=art_oldname"
 echo [2/4] Compiling sources (art=%ART%)
-for %%F in (util art audio on_story on_codex on_game on_render on_main) do (
+for %%F in (util art audio on_story on_codex on_game on_render on_update on_main) do (
     g++ %CXXFLAGS% -w -c "%SRC%\%%F.cpp" -o "%OBJ%\%%F.o"
     if errorlevel 1 (
         echo Compile failed: %%F.cpp
@@ -56,7 +56,7 @@ echo [3/4] Linking
 if exist "%OUT%" del /F /Q "%OUT%" >nul 2>nul
 g++ %LDFLAGS% -o "%OUT%" ^
     "%OBJ%\util.o" "%OBJ%\art.o" "%OBJ%\audio.o" "%OBJ%\on_story.o" "%OBJ%\on_codex.o" ^
-    "%OBJ%\on_game.o" "%OBJ%\on_render.o" "%OBJ%\on_main.o" "%OBJ%\%ART%.o" "%OBJ%\app_res.o" ^
+    "%OBJ%\on_game.o" "%OBJ%\on_render.o" "%OBJ%\on_update.o" "%OBJ%\on_main.o" "%OBJ%\%ART%.o" "%OBJ%\app_res.o" ^
     -lgdi32 -luser32 -lshell32 -lole32 -lwinmm
 if errorlevel 1 (
     echo Link failed.

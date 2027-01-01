@@ -143,17 +143,23 @@ int on_hit_story_bar(int x, int y);
 int on_hit_more(int x, int y);
 // 返回主菜单确认框：0 取消、1 确认退出，未命中 -1。
 int on_hit_quit_confirm(int x, int y);
+// 更新界面底部三个按钮：0 左、1 中、2 右，未命中 -1（Windows 版使用）。
+int on_hit_update(int x, int y);
 
 // ===================== 游戏 =====================
 enum OnScreen {
     SCR_TITLE = 0, SCR_DISCLAIMER, SCR_CHAPTER, SCR_EPIGRAPH, SCR_STORY, SCR_CHOICE, SCR_PUZZLE,
     SCR_ENDING_CARD, SCR_MENU, SCR_SAVE, SCR_LOAD, SCR_SETTINGS, SCR_ENDINGS, SCR_HELP,
-    SCR_CHAPTERS, SCR_ENDING_RESULT, SCR_BACKLOG, SCR_ERROR, SCR_MORE, SCR_CONFIRM_TITLE
+    SCR_CHAPTERS, SCR_ENDING_RESULT, SCR_BACKLOG, SCR_ERROR, SCR_MORE, SCR_CONFIRM_TITLE, SCR_UPDATE
 };
 enum OnMode { MODE_STORY = 0, MODE_BE = 1, MODE_MAIN = 2 };
 enum OnSubScreen { SUB_NONE = 0, SUB_SAVE, SUB_LOAD, SUB_SETTINGS, SUB_BACKLOG };
 enum OnSettingsItem {
-    SET_FULLSCREEN = 0, SET_TEXTSPEED, SET_AUTOSPEED, SET_MUSIC, SET_SFX, SET_SHAKE, SET_FLASH, SET_BACK
+    SET_FULLSCREEN = 0, SET_TEXTSPEED, SET_AUTOSPEED, SET_MUSIC, SET_SFX, SET_SHAKE, SET_FLASH,
+#ifdef _WIN32
+    SET_CHECKUPDATE, SET_AUTOUPDATE,
+#endif
+    SET_BACK
 };
 
 #ifdef _WIN32
@@ -180,9 +186,15 @@ const int ON_TITLE_BX = 34, ON_TITLE_BY = 102, ON_TITLE_BW = 200, ON_TITLE_BH = 
 const int ON_MENU_COUNT = 8;
 const int ON_MENU_Y = 46;
 const int ON_MENU_STEP = 23;
-const int ON_SETTINGS_COUNT = 8;
+const int ON_SETTINGS_COUNT = SET_BACK + 1;
 const int ON_SETTINGS_Y = 40;
+#ifdef _WIN32
+const int ON_SETTINGS_STEP = 21;  // Windows 设置页多两项更新设置
+#else
 const int ON_SETTINGS_STEP = 24;
+#endif
+// 当前版本号，更新检查与帮助页共用。
+const char* const ON_VERSION = "0.2.29";
 const int ON_HELP_PAGES = 4;
 const int ON_GRID_X = 16;
 const int ON_GRID_Y = 56;
@@ -357,6 +369,14 @@ private:
     // 触屏快进按住状态；自动播放的到点时刻，0 表示尚未排期。
     bool hold_skip_ = false;
     DWORD auto_due_ = 0;
+    // Windows 更新：GitHub Releases 检查与下载。
+    bool set_auto_update_ = false;
+    bool upd_auto_started_ = false;   // 本次运行是否已做过启动自动检查
+    bool upd_auto_pending_ = false;   // 自动检查进行中
+    bool upd_title_hint_ = false;     // 主菜单提示发现新版本
+    int upd_state_ = 0;               // 0 空闲 1 检查中 2 已是最新 3 有新版本 4 检查失败 5 下载中 6 下载完成 7 下载失败
+    std::string upd_tag_, upd_url_, upd_asset_name_, upd_asset_url_, upd_msg_, upd_path_;
+    long long upd_size_ = 0, upd_got_ = 0;
     int toast_until_;
     std::wstring toast_;
     bool has_saves_cache_;
@@ -456,6 +476,12 @@ private:
     void enter_title();
     void open_menu();
     void open_more();
+    void open_update();
+    void start_update_check();
+    void update_tick();
+    void mouse_update(int x, int y);
+    void key_update(int vk);
+    void update_action(int slot);
     void story_bar_action(int b);
     void open_load(bool from_menu);
     void open_save();

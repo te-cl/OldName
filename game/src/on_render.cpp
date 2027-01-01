@@ -386,9 +386,21 @@ bool on_hit_page_next(int x, int y) {
 int on_hit_settings(int x, int y) {
     if (x < 70 || x > 412) return -1;
     for (int i = 0; i < ON_SETTINGS_COUNT; ++i) {
-        int row = 40 + i * 24;
-        if (y >= row - 4 && y <= row + 18) return i;
+        int row = ON_SETTINGS_Y + i * ON_SETTINGS_STEP;
+        if (y >= row - 4 && y <= row + ON_SETTINGS_STEP - 4) return i;
     }
+    return -1;
+}
+// 更新界面底部三个按钮：左 26..162、中 172..308、右 318..454，高 22 从 y=232 起。
+int on_hit_update(int x, int y) {
+#ifdef _WIN32
+    if (y < 232 || y >= 232 + 22) return -1;
+    if (x >= 26 && x < 26 + 136) return 0;
+    if (x >= 172 && x < 172 + 136) return 1;
+    if (x >= 318 && x < 318 + 136) return 2;
+#else
+    (void)x; (void)y;
+#endif
     return -1;
 }
 int on_hit_result(int x, int y) {
@@ -501,6 +513,7 @@ struct OnRender {
     static void draw_story_bar(Game& g, Surface& s);
     static void draw_more(Game& g, Surface& s);
     static void draw_quit_confirm(Game& g, Surface& s);
+    static void draw_update(Game& g, Surface& s);
 };
 
 int OnRender::count_unlocked(const Game& g) {
@@ -547,6 +560,7 @@ void OnRender::draw(Game& g, Surface& s) {
     case SCR_MORE: draw_story(g, f); draw_story_bar(g, f); fill_a(f, 0, 0, 480, 270, RGB(3, 4, 6), 150); draw_more(g, f); break;
     case SCR_CONFIRM_TITLE: draw_story(g, f); draw_story_bar(g, f); draw_quit_confirm(g, f); break;
     case SCR_PUZZLE: draw_story(g, f); draw_puzzle(g, f); break;
+    case SCR_UPDATE: draw_backdrop(f, g.now_); draw_update(g, f); break;
     case SCR_SAVE: draw_backdrop(f, g.now_); draw_save(g, f); break;
     case SCR_LOAD: draw_backdrop(f, g.now_); draw_load(g, f); break;
     case SCR_SETTINGS: draw_backdrop(f, g.now_); draw_settings(g, f); break;
@@ -1068,6 +1082,12 @@ void OnRender::draw_title(Game& g, Surface& s) {
     draw_title_fx(g, s, g.title_err_);
     fill(s, 172, 92, 136, 1, RGB(150, 44, 36));
     fill(s, 200, 94, 80, 1, RGB(196, 160, 92));
+#ifdef _WIN32
+    if (g.upd_title_hint_ && !g.upd_tag_.empty()) {
+        std::string hint = "发现新版本 " + g.upd_tag_ + "，可在 设置 的 检查更新 中下载";
+        text8(s, 10, 8, hint, RGB(246, 214, 150), FONT_TINY, true);
+    }
+#endif
 
 #ifdef _WIN32
     static const char* items[ON_TITLE_COUNT] = {"开始游戏", "继续游戏", "读档", "章节", "结局", "设置", "说明", "退出"};
@@ -1916,15 +1936,19 @@ void OnRender::draw_settings(Game& g, Surface& s) {
     fill_a(s, bx, by, bw, bh, RGB(12, 13, 19), 236);
     frame(s, bx, by, bw, bh, RGB(120, 100, 68));
     fill(s, bx, by, bw, 2, RGB(184, 146, 86));
+#ifdef _WIN32
+    static const char* labels[ON_SETTINGS_COUNT] = {"显示模式", "文字速度", "自动速度", "音乐音量", "音效音量", "抖动", "闪光", "检查更新", "自动更新", "返回"};
+#else
     static const char* labels[ON_SETTINGS_COUNT] = {"显示模式", "文字速度", "自动速度", "音乐音量", "音效音量", "抖动", "闪光", "返回"};
+#endif
     static const char* speed[5] = {"很慢", "慢", "标准", "快", "很快"};
     static const char* aspeed[3] = {"慢", "标准", "快"};
     for (int i = 0; i < ON_SETTINGS_COUNT; ++i) {
-        int y = 40 + i * 24;
+        int y = ON_SETTINGS_Y + i * ON_SETTINGS_STEP;
         bool sel = (g.settings_sel_ == i);
         if (sel) {
-            fill(s, 74, y - 4, 332, 22, RGB(42, 33, 22));
-            fill(s, 74, y - 4, 3, 22, RGB(220, 182, 110));
+            fill(s, 74, y - 4, 332, ON_SETTINGS_STEP - 2, RGB(42, 33, 22));
+            fill(s, 74, y - 4, 3, ON_SETTINGS_STEP - 2, RGB(220, 182, 110));
         }
         DWORD col = sel ? RGB(255, 232, 174) : RGB(226, 218, 200);
         text8(s, 92, y, labels[i], col, FONT_SMALL, true);
@@ -1937,6 +1961,10 @@ void OnRender::draw_settings(Game& g, Surface& s) {
         else if (i == SET_SFX) val = std::to_string(g.set_sfx_);
         else if (i == SET_SHAKE) val = g.set_shake_ ? "开" : "关";
         else if (i == SET_FLASH) val = g.set_flash_ ? "开" : "关";
+#ifdef _WIN32
+        else if (i == SET_CHECKUPDATE) val = "进入";
+        else if (i == SET_AUTOUPDATE) val = g.set_auto_update_ ? "开" : "关";
+#endif
         // 值居中在 x=320 附近，两侧用绘制的三角
         int vw = tw8(s, val, FONT_SMALL);
         text8(s, 320 - vw / 2, y, val, col, FONT_SMALL, true);
@@ -1948,6 +1976,82 @@ void OnRender::draw_settings(Game& g, Surface& s) {
             }
         }
     }
+}
+
+// ===================== 更新（Windows） =====================
+void OnRender::draw_update(Game& g, Surface& s) {
+#ifdef _WIN32
+    int bx = 60, by = 30, bw = 360, bh = 194;
+    fill_a(s, bx, by, bw, bh, RGB(12, 13, 19), 240);
+    frame(s, bx, by, bw, bh, RGB(120, 100, 68));
+    fill(s, bx, by, bw, 2, RGB(184, 146, 86));
+    text8(s, bx + 14, by + 10, "检查更新", RGB(230, 204, 148), FONT_SMALL, true);
+    {
+        std::string v = std::string("当前版本 ") + ON_VERSION;
+        text_right(s, bx + bw - 14, by + 12, v, RGB(150, 142, 124), FONT_TINY, false);
+    }
+    int ty = by + 46;
+    std::string title;
+    bool bad = (g.upd_state_ == 4 || g.upd_state_ == 7);
+    switch (g.upd_state_) {
+    case 1: title = "正在检查更新…"; break;
+    case 2: title = "已是最新版本"; break;
+    case 3: title = "发现新版本 " + g.upd_tag_; break;
+    case 4: title = "检查更新失败"; break;
+    case 5: title = "正在下载 " + g.upd_tag_; break;
+    case 6: title = "下载完成"; break;
+    case 7: title = "下载失败"; break;
+    default: title = "检查更新"; break;
+    }
+    {
+        std::wstring wt = u8_to_w(title);
+        art::draw_text(s, 240 - art::text_width(s, wt, FONT_SMALL) / 2, ty, wt, bad ? RGB(240, 150, 128) : RGB(244, 234, 212), FONT_SMALL, true);
+    }
+    if (g.upd_state_ == 1) {
+        text_center(s, 240, ty + 32, "正在连接 GitHub Releases", RGB(170, 162, 144), FONT_TINY, false);
+    } else if (g.upd_state_ == 2) {
+        text_center(s, 240, ty + 32, "没有更新的版本可用。", RGB(170, 162, 144), FONT_TINY, false);
+    } else if (g.upd_state_ == 3) {
+        std::string n = g.upd_asset_name_.empty() ? "没有找到 Windows 安装包，可在发布页手动下载。" : ("下载文件：" + g.upd_asset_name_);
+        text_center(s, 240, ty + 30, w_to_u8(clip8(s, n, FONT_TINY, 320)), RGB(190, 182, 162), FONT_TINY, false);
+        text_center(s, 240, ty + 48, "下载完成后可运行安装包，程序会自动退出。", RGB(150, 142, 126), FONT_TINY, false);
+    } else if (bad) {
+        std::wstring msg = clipw(s, u8_to_w(g.upd_msg_), FONT_TINY, 320);
+        art::draw_text(s, 240 - art::text_width(s, msg, FONT_TINY) / 2, ty + 30, msg, RGB(214, 168, 140), FONT_TINY, false);
+        text_center(s, 240, ty + 50, "也可以直接从发布页下载安装包。", RGB(150, 142, 126), FONT_TINY, false);
+    } else if (g.upd_state_ == 5) {
+        char line[96];
+        int pct = g.upd_size_ > 0 ? (int)(g.upd_got_ * 100 / g.upd_size_) : 0;
+        if (pct < 0) pct = 0;
+        if (pct > 100) pct = 100;
+        sprintf(line, "%d%%   %.1f / %.1f MB", pct, (double)g.upd_got_ / 1048576.0, (double)g.upd_size_ / 1048576.0);
+        text_center(s, 240, ty + 30, line, RGB(190, 182, 162), FONT_TINY, false);
+        int px = 100, py = ty + 48, pw = 280, ph = 10;
+        fill(s, px, py, pw, ph, RGB(20, 22, 29));
+        frame(s, px, py, pw, ph, RGB(120, 100, 68));
+        long long den = g.upd_size_ > 0 ? g.upd_size_ : 1;
+        int fw = (int)((long long)(pw - 4) * g.upd_got_ / den);
+        if (fw > pw - 4) fw = pw - 4;
+        if (fw > 0) fill(s, px + 2, py + 2, fw, ph - 4, RGB(196, 154, 88));
+    } else if (g.upd_state_ == 6) {
+        text_center(s, 240, ty + 30, w_to_u8(clip8(s, g.upd_asset_name_, FONT_TINY, 320)), RGB(190, 182, 162), FONT_TINY, false);
+        text_center(s, 240, ty + 48, "点击“运行安装包”后将退出本程序，装好再重新打开。", RGB(150, 142, 126), FONT_TINY, false);
+    }
+    static const int BX[3] = {26, 172, 318};
+    const int BW = 136, BY = 232, BH = 22;
+    const char* labels[3] = {0, 0, 0};
+    switch (g.upd_state_) {
+    case 2: labels[0] = "重新检查"; labels[1] = "打开发布页"; labels[2] = "返回"; break;
+    case 3: labels[0] = "下载并安装"; labels[1] = "打开发布页"; labels[2] = "返回"; break;
+    case 4: labels[0] = "重试"; labels[1] = "打开发布页"; labels[2] = "返回"; break;
+    case 6: labels[0] = "运行安装包"; labels[1] = "打开所在文件夹"; labels[2] = "返回"; break;
+    case 7: labels[0] = "重试下载"; labels[1] = "打开发布页"; labels[2] = "返回"; break;
+    default: break;
+    }
+    for (int i = 0; i < 3; ++i) if (labels[i]) touch_btn(s, BX[i], BY, BW, BH, labels[i]);
+#else
+    (void)g; (void)s;
+#endif
 }
 
 // ===================== 结局统计 =====================
@@ -1990,7 +2094,7 @@ static const char* kHelpTitle[ON_HELP_PAGES] = {"内容提示与操作", "存档
 static const char* kHelpText[ON_HELP_PAGES] = {
     "内容提示\n\n本作含有自杀、暴力、政治迫害等虚构情节，可能引起不适。故事发生在完全架空的完美民主共和国，人物、机构、事件均为虚构。如感不适，请停止游玩。\n\n操作\n\nEnter、空格或鼠标左键推进；A 自动播放；按住 Ctrl 快进；Tab 或 L 回顾；Esc 打开菜单；F11 切换全屏；方向键选择，Enter 确定，数字键可直接选择选项。",
     "存档与章节\n\n手动存档 300 格，分 15 页，每次选择前自动存档一次，BE 触发后回到读档界面。章节可自由选择。直接进入的章节无法存档，可点亮结局。存档位于 %APPDATA%\\OldName\\save（不可写时退到程序目录 save），卸载不会删除。\n\n结局\n\n共 61 个结局，包括 10 个主要结局与 51 个分支结局。主菜单“结局”中已点亮显示标题，未解锁显示“未解锁”；统计跨存档保留。",
-    "制作与许可\n\n《旧名字》v0.2.28。Copyright (c) 2026-2027 te-cl。程序源码采用 GNU AGPL-3.0，许可全文见随包 LICENSE。剧本、立绘、背景与界面为原创；立绘与背景由 C++ 代码实时绘制。字体为系统宋体，音效由程序合成；配乐录音来源见 THIRD_PARTY.md，仅供内部试听。\n\n版本与反馈\n\n更新记录见 CHANGELOG.md。如遇存档或显示问题，可切换窗口模式或改读自动存档。",
+    "制作与许可\n\n《旧名字》v0.2.29。Copyright (c) 2026-2027 te-cl。程序源码采用 GNU AGPL-3.0，许可全文见随包 LICENSE。剧本、立绘、背景与界面为原创；立绘与背景由 C++ 代码实时绘制。字体为系统宋体，音效由程序合成；配乐录音来源见 THIRD_PARTY.md，仅供内部试听。\n\n版本与反馈\n\n更新记录见 CHANGELOG.md。如遇存档或显示问题，可切换窗口模式或改读自动存档。",
     "世界观\n\n完美民主共和国，旧称赤旌劳动者共和国。临镜市，铅字巷，铁炉街，蓝杉塔，恒光机电，微光智能，临镜七中。故事从二〇一七年六月的一次统选考开始。\n\n说明\n\n请不要局限于游戏。不妨稍稍关注现实。\n\n免责声明\n\n本故事纯属虚构，与现实中一切人物、团体、事件无关。如有雷同，纯属巧合。本作不代表作者或任何人及组织的政治立场等一切观点态度。"
 };
 
