@@ -1,6 +1,6 @@
 # 旧名字
 
-当前版本：0.2.32（内部测试版）。含AI生成内容。
+当前版本：0.2.33（内部测试版）。含AI生成内容。
 
 ## 关于本作
 
@@ -8,7 +8,7 @@
 
 ## 下载与安装
 
-请访问 [https://github.com/te-cl/OldName/releases/tag/v0.2.32](https://github.com/te-cl/OldName/releases/tag/v0.2.32) 按设备下载安装包。安装步骤、操作说明与常见问题见 [`内测说明.md`](内测说明.md)。首次运行如出现系统安全提示，按该说明处理。各版本更新记录见 [`CHANGELOG.md`](CHANGELOG.md)。
+请访问 [https://github.com/te-cl/OldName/releases/tag/v0.2.33](https://github.com/te-cl/OldName/releases/tag/v0.2.33) 按设备下载安装包。安装步骤、操作说明与常见问题见 [`内测说明.md`](内测说明.md)。首次运行如出现系统安全提示，按该说明处理。各版本更新记录见 [`CHANGELOG.md`](CHANGELOG.md)。
 
 ## 内容与玩法
 
@@ -33,7 +33,7 @@
 
 ## 运行 Windows 原生版
 
-请从 GitHub Releases 下载 `OldName-0.2.32-setup.exe` 或 `OldName-0.2.32-win32.zip` 运行。免安装包完整解压后双击 `OldName.exe` 或 `start.bat`，`data/` 必须与 `OldName.exe` 位于同一层目录，不可仅复制可执行文件。
+请从 GitHub Releases 下载 `OldName-0.2.33-setup.exe` 或 `OldName-0.2.33-win32.zip` 运行。免安装包完整解压后双击 `OldName.exe` 或 `start.bat`，`data/` 必须与 `OldName.exe` 位于同一层目录，不可仅复制可执行文件。
 
 存档默认写入 `%APPDATA%\OldName\save`，该目录不可写时回退至 `OldName.exe` 同目录的 `save/`。
 
@@ -43,18 +43,18 @@
 
 编译引擎前需先备好 `game/data/` 运行数据（仓库已收录 `story.rt` 等数据文件与 `music/` 下的 15 首配乐）。安装包使用 NSIS 脚本 `installer/OldName.nsi` 生成。
 
-## 0.2.32 内部测试版发布包
+## 0.2.33 内部测试版发布包
 
-GitHub Releases 的 [`v0.2.32`](https://github.com/te-cl/OldName/releases/tag/v0.2.32) 附带以下六个包（含两个无配乐版本，缺少 MP3 时自动静音降级）；安装说明见 [`内测说明.md`](内测说明.md)：
+GitHub Releases 的 [`v0.2.33`](https://github.com/te-cl/OldName/releases/tag/v0.2.33) 附带以下六个包（含两个无配乐版本，缺少 MP3 时自动静音降级）；安装说明见 [`内测说明.md`](内测说明.md)：
 
 | 文件 | 大小 | SHA256 |
 |---|---|---|
-| `OldName-0.2.32-setup.exe` | 103,465,192 字节 | `fb9d9f8ad533a2ebc91536ad23e714531b2d61b3e3dc1dee02bc4e72137ab386` |
-| `OldName-0.2.32-nomusic-setup.exe` | 908,504 字节 | `d483bfedcaef2aae8280f8019eea18fe312239291dbb1c935fcdcf30f742a840` |
-| `OldName-0.2.32-win32.zip` | 104,527,279 字节 | `d87118a9f4ee39ec03a734f1ad53f765bf53111b9939beb40a599dd99e5f12a5` |
-| `OldName-0.2.32-nomusic-win32.zip` | 1,289,969 字节 | `554440ed6b05934f972751d7f4be3486c49fe0fb3bc09c135e6d3ca95e609575` |
-| `OldName-0.2.32.apk` | 113,998,261 字节 | `3a003e245c3ab442df8a1bf9ba489bbf7bd1fad649d5a0a91634977d7996eda3` |
-| `OldName-0.2.32-nomusic.apk` | 10,757,516 字节 | `d9e498fa712aecae163c423c119bd73f8520b5b354bb4449c0bb4c509f7b940b` |
+| `OldName-0.2.33-setup.exe` | 103,469,616 字节 | `e2240271192dd13b5cac7680586eb82f89416e1352580651c922e4148fdffe78` |
+| `OldName-0.2.33-nomusic-setup.exe` | 911,080 字节 | `8d15fb2a2fceef45a9831e80210ccde3e757c0b46a7c3b59ca4336b397c1a2a9` |
+| `OldName-0.2.33-win32.zip` | 104,530,983 字节 | `4c1fd8ee149aacb06ac66d856377efdaa9b22e3e208f59dc47305879f3a5aeb5` |
+| `OldName-0.2.33-nomusic-win32.zip` | 1,293,673 字节 | `7091f6fa2501ffa5104298d24e8f175f839f45fb2191623a578bb685c4cf6be1` |
+| `OldName-0.2.33.apk` | 114,080,181 字节 | `ed1e3e2e374744475ae3d80ca62a41d8261d0ddbcfc1a4a733aa4a4c1a958695` |
+| `OldName-0.2.33-nomusic.apk` | 10,839,436 字节 | `875850849185aa94e7fa8296d5025997e21d8128ba4daf1ab84da29014ed75d1` |
 
 ## 许可
 

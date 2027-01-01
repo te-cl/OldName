@@ -42,6 +42,14 @@ void draw_mirror_frame(Surface& s, int x, int y, int w, int h, DWORD now) {
     }
 }
 
+void draw_mirror_frame_body(Surface& s, int x, int y, int w, int h) {
+    draw_mirror_frame(s, x, y, w, h, 0);
+}
+
+void draw_mirror_glint(Surface& s, int x, int y, int w, int h, DWORD now) {
+    (void)s; (void)x; (void)y; (void)w; (void)h; (void)now;
+}
+
 void draw_oldflag(Surface& s, int x, int y, int w, int h, DWORD now) {
     (void)now;
     for (int yy = 0; yy < h; ++yy) {

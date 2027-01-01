@@ -943,9 +943,11 @@ void tfx_build() {
 }
 }  // namespace
 
-// 在已画好的夜空上叠加故障标题。error_mode 为真时画红色 ERROR。
-// 按给定阶段与随机种子画一帧故障标题，供标题 GIF 逐帧预渲染。
-static void draw_title_fx_at(Surface& s, bool error_mode, DWORD phase_in, unsigned int seed) {
+// 故障标题的文字叠加部分：RGB 色差、横向撕裂、扫描线、噪点与光晕，全部按加法叠到
+// s 的现有像素上。把 s 当纯黑底调用，写出的就是每像素的叠加量。error_mode 为真时
+// 画红色 ERROR 且按通断闪动，返回 false 表示这一帧是灭帧。seed 按引用传，后面的
+// 色块接着同一串随机数继续取。
+static bool draw_title_text_fx(Surface& s, bool error_mode, DWORD phase_in, unsigned int& seed) {
     tfx_build();
     const std::vector<unsigned char>& lum = error_mode ? g_tfx.error_lum : g_tfx.title_lum;
     DWORD phase = phase_in;
@@ -957,7 +959,7 @@ static void draw_title_fx_at(Surface& s, bool error_mode, DWORD phase_in, unsign
     if (error_mode) {
         bool on = (((phase / 70) & 1) == 0);
         if ((tfx_rand(seed) % 23) == 0) on = !on;
-        if (!on) return;
+        if (!on) return false;
         flash = 0.72 + 0.28 * (double)(tfx_rand(seed) % 100) / 100.0;
     }
 
@@ -1008,36 +1010,48 @@ static void draw_title_fx_at(Surface& s, bool error_mode, DWORD phase_in, unsign
             s.px[(size_t)y * 480 + x] = RGB(rr, gg, b2);
         }
     }
+    return true;
+}
 
-    // 故障色块：青、品红、黄。普通状态偶尔出现，ERROR 阶段更密且偏红。
+// 故障色块：青、品红、黄，直接覆盖底色而不做叠加。普通状态偶尔出现，ERROR 阶段
+// 更密且偏红。这里只取出位置与颜色，什么时候画到画面上由调用方决定。
+struct TitleBlock { short x, y, w, h; DWORD color; };
+static void title_fx_blocks(bool error_mode, unsigned int& seed, std::vector<TitleBlock>& out) {
     int blk_chance = error_mode ? 3 : 9;
-    if ((tfx_rand(seed) % (unsigned)blk_chance) == 0) {
-        static const DWORD cols[3] = {RGB(0, 240, 255), RGB(255, 0, 60), RGB(252, 238, 9)};
-        int n = 1 + (int)(tfx_rand(seed) % 2);
-        for (int k = 0; k < n; ++k) {
-            int bw = 8 + (int)(tfx_rand(seed) % 26);
-            int bh = 1 + (int)(tfx_rand(seed) % 3);
-            int bx = TFX_X0 + (int)(tfx_rand(seed) % (unsigned)(TFX_X1 - TFX_X0 - bw));
-            int by = TFX_Y0 + (int)(tfx_rand(seed) % (unsigned)(TFX_Y1 - TFX_Y0 - bh));
-            DWORD c = cols[tfx_rand(seed) % 3];
-            int r0 = (int)((c >> 16) & 0xFF), g0 = (int)((c >> 8) & 0xFF), b0 = (int)(c & 0xFF);
-            if (error_mode) { g0 = (int)(g0 * 0.4); b0 = (int)(b0 * 0.4); }
-            for (int yy = by; yy < by + bh; ++yy)
-                for (int xx = bx; xx < bx + bw; ++xx)
-                    s.px[(size_t)yy * 480 + xx] = RGB(r0, g0, b0);
-        }
+    if ((tfx_rand(seed) % (unsigned)blk_chance) != 0) return;
+    static const DWORD cols[3] = {RGB(0, 240, 255), RGB(255, 0, 60), RGB(252, 238, 9)};
+    int n = 1 + (int)(tfx_rand(seed) % 2);
+    for (int k = 0; k < n; ++k) {
+        int bw = 8 + (int)(tfx_rand(seed) % 26);
+        int bh = 1 + (int)(tfx_rand(seed) % 3);
+        int bx = TFX_X0 + (int)(tfx_rand(seed) % (unsigned)(TFX_X1 - TFX_X0 - bw));
+        int by = TFX_Y0 + (int)(tfx_rand(seed) % (unsigned)(TFX_Y1 - TFX_Y0 - bh));
+        DWORD c = cols[tfx_rand(seed) % 3];
+        int r0 = (int)((c >> 16) & 0xFF), g0 = (int)((c >> 8) & 0xFF), b0 = (int)(c & 0xFF);
+        if (error_mode) { g0 = (int)(g0 * 0.4); b0 = (int)(b0 * 0.4); }
+        TitleBlock b;
+        b.x = (short)bx; b.y = (short)by; b.w = (short)bw; b.h = (short)bh;
+        b.color = RGB(r0, g0, b0);
+        out.push_back(b);
     }
 }
 
 namespace {
-const int TITLE_GIF_NORMAL = 10;      // 常态故障帧数
-const int TITLE_GIF_ERROR = 8;        // ERROR 闪动帧数
-const int TITLE_GIF_NORMAL_MS = 95;   // 常态每帧时长
-const int TITLE_GIF_ERROR_MS = 70;    // ERROR 每帧时长（约 7Hz 通断）
+// 标题页分三层画。夜空、地面、旧镜本体与镜中像这些静态内容只画一次；雨、镜面
+// 高光、旧旗每帧按真实时间重画，帧间不跳格；故障标题的叠加量逐帧预生成，播放时
+// 只做加法。全量逐帧重画会把时间耗在重复计算上，而只缓存十来张整屏图会让旧旗和
+// 雨变成十帧左右的跳格。
+const int TITLE_FX_NORMAL = 24;       // 常态故障帧数
+const int TITLE_FX_ERROR = 10;        // ERROR 闪动帧数
+const int TITLE_FX_NORMAL_MS = 95;    // 常态每帧时长
+const int TITLE_FX_ERROR_MS = 70;     // ERROR 每帧时长（约 7Hz 通断）
+const int TITLE_FX_W = TFX_X1 - TFX_X0;
+const int TITLE_FX_H = TFX_Y1 - TFX_Y0;
 
 struct TitleGifCache {
-    Surface base;
-    Surface frames[TITLE_GIF_NORMAL + TITLE_GIF_ERROR];
+    Surface scene;                                            // 静态层
+    std::vector<DWORD> add[TITLE_FX_NORMAL + TITLE_FX_ERROR]; // 每帧的加法叠加量
+    std::vector<TitleBlock> blocks[TITLE_FX_NORMAL + TITLE_FX_ERROR];
     bool built;
     TitleGifCache() : built(false) {}
 };
@@ -1065,70 +1079,116 @@ void title_draw_base(Surface& s) {
     draw_title_ground(s);
 }
 
-// 逐帧变化的元素：雨、旧镜与镜中像、旧旗。ms 为该帧的动画时间。
-void title_draw_actors(Surface& s, const std::string& codex, const std::string& special, DWORD ms) {
+// 静态层：底图，旧镜本体，镜中像（疲惫立绘叠血渍，与剧情里旧镜中的血污主角一致），旗杆。
+void title_draw_static(Surface& s, const std::string& codex, const std::string& special) {
+    title_draw_base(s);
+    oldname_art::draw_mirror_frame_body(s, 28, 46, 92, 122);
+    const int gx = 28 + 8, gy = 46 + 8, gw = 92 - 16, gh = 122 - 16, pad = 2;
+    on_codex_draw_rect(s, gx + pad, gy + pad, gw - pad * 2, gh - pad * 2,
+                       "我", codex, special, "疲惫", true, false);
+    on_codex_blood_overlay_rect(s, gx + pad, gy + pad, gw - pad * 2, gh - pad * 2,
+                                "我", codex, special, "疲惫", true);
+    fill(s, 366, 34, 3, 206, RGB(62, 54, 40));
+    // 标题下的两道细线（暗红与暗金），位于故障叠加区域之外。
+    fill(s, 172, 92, 136, 1, RGB(150, 44, 36));
+    fill(s, 200, 94, 80, 1, RGB(196, 160, 92));
+}
+
+// 逐帧变化的元素：雨、镜面玻璃高光、旧旗。now 取当前时间，与屏幕刷新同步。
+void title_draw_moving(Surface& s, DWORD now) {
     for (int i = 0; i < 70; ++i) {
-        int x = (i * 43 + (int)(ms / 9)) % 520 - 20;
-        int y = (i * 67 + (int)(ms / 4)) % 280 - 10;
+        int x = (i * 43 + (int)(now / 9)) % 520 - 20;
+        int y = (i * 67 + (int)(now / 4)) % 280 - 10;
+        // 雨先落，旧镜、旗杆与旧旗后画在上层，落进它们矩形里的雨点看不到，不画。
+        if (x >= 26 && x < 124 && y >= 44 && y < 172) continue;
+        if (x >= 366 && x < 468 && y >= 38 && y < 106) continue;
+        if (x >= 366 && x < 369 && y >= 34 && y < 240) continue;
         blendpx(s, x, y, RGB(140, 160, 180), 46);
         blendpx(s, x, y + 1, RGB(140, 160, 180), 36);
         blendpx(s, x + 1, y + 2, RGB(140, 160, 180), 26);
     }
-    oldname_art::draw_mirror_frame(s, 28, 46, 92, 122, ms);
-    {
-        // 镜中是主角的镜中像：疲惫立绘叠血渍，与剧情中旧镜里的血污主角一致。
-        const int gx = 28 + 8, gy = 46 + 8, gw = 92 - 16, gh = 122 - 16, pad = 2;
-        on_codex_draw_rect(s, gx + pad, gy + pad, gw - pad * 2, gh - pad * 2,
-                           "我", codex, special, "疲惫", true, false);
-        on_codex_blood_overlay_rect(s, gx + pad, gy + pad, gw - pad * 2, gh - pad * 2,
-                                    "我", codex, special, "疲惫", true);
-    }
-    fill(s, 366, 34, 3, 206, RGB(62, 54, 40));
-    oldname_art::draw_oldflag(s, 369, 40, 96, 64, ms);
+    oldname_art::draw_mirror_glint(s, 28, 46, 92, 122, now);
+    oldname_art::draw_oldflag(s, 369, 40, 96, 64, now);
 }
 
 void title_build_gif(const std::string& codex, const std::string& special) {
     if (g_title_gif.built) return;
     g_title_gif.built = true;
-    g_title_gif.base.create(VN_W, VN_H);
-    if (!g_title_gif.base.px) return;
-    title_draw_base(g_title_gif.base);
-    const size_t bytes = sizeof(DWORD) * (size_t)VN_W * (size_t)VN_H;
-    for (int i = 0; i < TITLE_GIF_NORMAL + TITLE_GIF_ERROR; ++i) {
-        Surface& f = g_title_gif.frames[i];
-        f.create(VN_W, VN_H);
-        if (!f.px) continue;
-        memcpy(f.px, g_title_gif.base.px, bytes);
-        bool err = (i >= TITLE_GIF_NORMAL);
-        int k = err ? (i - TITLE_GIF_NORMAL) : i;
-        DWORD ms = err ? (DWORD)(k * TITLE_GIF_ERROR_MS) : (DWORD)(k * TITLE_GIF_NORMAL_MS);
-        title_draw_actors(f, codex, special, ms);
-        if (err) {
-            draw_title_fx_at(f, true, ms, (unsigned int)(k * 2654435761u + 0x9E3779B9u));
-        } else {
-            draw_title_fx_at(f, false, ms, (unsigned int)(k * 2654435761u + 0x1234567u));
+    g_title_gif.scene.create(VN_W, VN_H);
+    if (!g_title_gif.scene.px) return;
+    title_draw_static(g_title_gif.scene, codex, special);
+    // 故障标题在纯黑底上逐帧画一遍：叠加部分存成按 8 位截断的像素（上限 255 与
+    // 背景相加后再截断等价），色块记成矩形，播放时不再重新算随机数。
+    Surface tmp;
+    tmp.create(VN_W, VN_H);
+    if (!tmp.px) return;
+    const int total = TITLE_FX_NORMAL + TITLE_FX_ERROR;
+    for (int i = 0; i < total; ++i) {
+        bool err = (i >= TITLE_FX_NORMAL);
+        int k = err ? (i - TITLE_FX_NORMAL) : i;
+        DWORD ms = err ? (DWORD)(k * TITLE_FX_ERROR_MS) : (DWORD)(k * TITLE_FX_NORMAL_MS);
+        unsigned int seed = err ? (unsigned int)(k * 2654435761u + 0x9E3779B9u)
+                                : (unsigned int)(k * 2654435761u + 0x1234567u);
+        tmp.clear(0);
+        bool lit = draw_title_text_fx(tmp, err, ms, seed);
+        std::vector<DWORD>& add = g_title_gif.add[i];
+        add.assign((size_t)TITLE_FX_W * TITLE_FX_H, 0);
+        for (int y = 0; y < TITLE_FX_H; ++y) {
+            const DWORD* src = tmp.px + (size_t)(TFX_Y0 + y) * VN_W + TFX_X0;
+            DWORD* dst = &add[(size_t)y * TITLE_FX_W];
+            for (int x = 0; x < TITLE_FX_W; ++x) dst[x] = src[x];
         }
-        fill(f, 172, 92, 136, 1, RGB(150, 44, 36));
-        fill(f, 200, 94, 80, 1, RGB(196, 160, 92));
+        if (lit) title_fx_blocks(err, seed, g_title_gif.blocks[i]);
     }
+    tmp.destroy();
+}
+
+// 把当帧的故障叠加量与色块画到已铺好静态层与动态元素的画面上。
+void title_apply_fx(Surface& s, int idx) {
+    const int total = TITLE_FX_NORMAL + TITLE_FX_ERROR;
+    if (idx < 0 || idx >= total) return;
+    const std::vector<DWORD>& add = g_title_gif.add[idx];
+    if (add.size() == (size_t)TITLE_FX_W * TITLE_FX_H) {
+        for (int y = 0; y < TITLE_FX_H; ++y) {
+            DWORD* row = s.px + (size_t)(TFX_Y0 + y) * VN_W + TFX_X0;
+            const DWORD* d = &add[(size_t)y * TITLE_FX_W];
+            for (int x = 0; x < TITLE_FX_W; ++x) {
+                DWORD a = d[x];
+                if (!a) continue;
+                int rr = (int)((row[x] >> 16) & 0xFF) + (int)((a >> 16) & 0xFF);
+                int gg = (int)((row[x] >> 8) & 0xFF) + (int)((a >> 8) & 0xFF);
+                int bb = (int)(row[x] & 0xFF) + (int)(a & 0xFF);
+                if (rr > 255) rr = 255;
+                if (gg > 255) gg = 255;
+                if (bb > 255) bb = 255;
+                row[x] = RGB(rr, gg, bb);
+            }
+        }
+    }
+    const std::vector<TitleBlock>& bl = g_title_gif.blocks[idx];
+    for (size_t i = 0; i < bl.size(); ++i)
+        fill(s, bl[i].x, bl[i].y, bl[i].w, bl[i].h, bl[i].color);
 }
 }  // namespace
 
 void OnRender::draw_title(Game& g, Surface& s) {
-    // 标题画面像 GIF 一样播放：底图、旧镜与故障标题在首次进入时逐帧预渲染，
-    // 之后每帧只拷贝一帧并叠加随状态变化的菜单与提示，不再逐像素实时计算。
+    // 首次进入主菜单时生成静态层与故障叠加量；之后每帧只拷贝静态层、重画雨、
+    // 玻璃高光与旧旗，再叠加当帧的故障量，随屏幕刷新连续播放。
     title_build_gif(g.role_codex("我"), g.role_special("我"));
     int idx = 0;
     if (g.title_err_) {
         DWORD el = g.now_ - g.title_err_start_;
-        idx = TITLE_GIF_NORMAL + (int)((el / TITLE_GIF_ERROR_MS) % TITLE_GIF_ERROR);
+        idx = TITLE_FX_NORMAL + (int)((el / TITLE_FX_ERROR_MS) % TITLE_FX_ERROR);
     } else {
         DWORD el = g.now_ - g.title_fx_t0_;
         if ((int)el < 0) el = 0;
-        idx = (int)((el / TITLE_GIF_NORMAL_MS) % TITLE_GIF_NORMAL);
+        idx = (int)((el / TITLE_FX_NORMAL_MS) % TITLE_FX_NORMAL);
     }
-    Surface& fr = g_title_gif.frames[idx];
-    if (fr.px) memcpy(s.px, fr.px, sizeof(DWORD) * (size_t)VN_W * (size_t)VN_H);
+    if (g_title_gif.scene.px) {
+        memcpy(s.px, g_title_gif.scene.px, sizeof(DWORD) * (size_t)VN_W * (size_t)VN_H);
+        title_draw_moving(s, g.now_);
+        title_apply_fx(s, idx);
+    }
 #if ON_HAS_UPDATE
     if (g.upd_title_hint_ && !g.upd_tag_.empty()) {
         std::string hint = "发现新版本 " + g.upd_tag_ + "，可在 设置 的 检查更新 中下载";
@@ -2182,7 +2242,7 @@ static const char* kHelpTitle[ON_HELP_PAGES] = {"内容提示与操作", "存档
 static const char* kHelpText[ON_HELP_PAGES] = {
     "内容提示\n\n本作含有自杀、暴力、政治迫害等虚构情节，可能引起不适。故事发生在完全架空的完美民主共和国，人物、机构、事件均为虚构。如感不适，请停止游玩。\n\n操作\n\nEnter、空格或鼠标左键推进；A 自动播放；按住 Ctrl 快进；Tab 或 L 回顾；Esc 打开菜单；F11 切换全屏；方向键选择，Enter 确定，数字键可直接选择选项。",
     "存档与章节\n\n手动存档 300 格，分 15 页，每次选择前自动存档一次，BE 触发后回到读档界面。章节可自由选择。直接进入的章节无法存档，可点亮结局。存档位于 %APPDATA%\\OldName\\save（不可写时退到程序目录 save），卸载不会删除。\n\n结局\n\n共 61 个结局，包括 10 个主要结局与 51 个分支结局。主菜单“结局”中已点亮显示标题，未解锁显示“未解锁”；统计跨存档保留。",
-    "制作与许可\n\n《旧名字》v0.2.32。Copyright (c) 2026-2027 te-cl。程序源码采用 GNU AGPL-3.0，许可全文见随包 LICENSE。剧本、立绘、背景与界面为原创；立绘与背景由 C++ 代码实时绘制。字体为系统宋体，音效由程序合成；配乐录音来源见 THIRD_PARTY.md，仅供内部试听。\n\n版本与反馈\n\n更新记录见 CHANGELOG.md。如遇存档或显示问题，可切换窗口模式或改读自动存档。",
+    "制作与许可\n\n《旧名字》v0.2.33。Copyright (c) 2026-2027 te-cl。程序源码采用 GNU AGPL-3.0，许可全文见随包 LICENSE。剧本、立绘、背景与界面为原创；立绘与背景由 C++ 代码实时绘制。字体为系统宋体，音效由程序合成；配乐录音来源见 THIRD_PARTY.md，仅供内部试听。\n\n版本与反馈\n\n更新记录见 CHANGELOG.md。如遇存档或显示问题，可切换窗口模式或改读自动存档。",
     "世界观\n\n完美民主共和国，旧称赤旌劳动者共和国。临镜市，铅字巷，铁炉街，蓝杉塔，恒光机电，微光智能，临镜七中。故事从二〇一七年六月的一次统选考开始。\n\n说明\n\n请不要局限于游戏。不妨稍稍关注现实。\n\n免责声明\n\n本故事纯属虚构，与现实中一切人物、团体、事件无关。如有雷同，纯属巧合。本作不代表作者或任何人及组织的政治立场等一切观点态度。"
 };
 

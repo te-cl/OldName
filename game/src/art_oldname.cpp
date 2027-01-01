@@ -614,7 +614,7 @@ void flag_flat(View& c) {
 // ---------------------------------------------------------------------------
 // 道具：旧木框镜与旧旗。
 // ---------------------------------------------------------------------------
-template<class S> void mirror_frame_impl(S& s, int x, int y, int w, int h, DWORD now) {
+template<class S> void mirror_frame_impl(S& s, int x, int y, int w, int h, DWORD now, bool glint = true) {
     if (w < 20 || h < 20) return;
     double t = tsec(now);
     int ft = w / 11; if (ft < 5) ft = 5; if (ft > 10) ft = 10;
@@ -663,10 +663,12 @@ template<class S> void mirror_frame_impl(S& s, int x, int y, int w, int h, DWORD
     speckle(s, gx, gy, gw, 12, 30, 311, C(228, 238, 240), 80);
     speckle(s, gx, gy + gh - 10, gw, 10, 24, 312, C(220, 226, 224), 60);
     speckle(s, gx, gy, gw, gh, 40, 313, C(16, 22, 26), 70);
-    for (int k = 0; k < 2; ++k) {
-        int sx = gx + (int)(gw * (0.12 + 0.28 * k + 0.04 * sin(t * 0.45 + k * 1.7)));
-        lineA(s, sx, gy + 3, sx + gw * 22 / 100, gy + gh - 3, C(210, 228, 238), 24);
-        lineA(s, sx + 3, gy + 3, sx + gw * 22 / 100 + 3, gy + gh - 3, C(210, 228, 238), 14);
+    if (glint) {
+        for (int k = 0; k < 2; ++k) {
+            int sx = gx + (int)(gw * (0.12 + 0.28 * k + 0.04 * sin(t * 0.45 + k * 1.7)));
+            lineA(s, sx, gy + 3, sx + gw * 22 / 100, gy + gh - 3, C(210, 228, 238), 24);
+            lineA(s, sx + 3, gy + 3, sx + gw * 22 / 100 + 3, gy + gh - 3, C(210, 228, 238), 14);
+        }
     }
     rectA(s, gx, gy, gw, 3, C(0, 0, 0), 110);
     rectA(s, gx, gy, 3, gh, C(0, 0, 0), 90);
@@ -675,28 +677,72 @@ template<class S> void mirror_frame_impl(S& s, int x, int y, int w, int h, DWORD
 
 template<class S> void flag_impl(S& s, int x, int y, int w, int h, DWORD now) {
     if (w < 12 || h < 8) return;
-    double t = tsec(now);
     const int FW = 180, FH = 120;
+    // 标题页每帧重画旧旗，平展旗面和逐像素三角常量都只与尺寸有关，缓存起来只算一次；
+    // 每帧只按当前时间做乘加，旗面波动才能跟上 30 帧的刷新。
     static std::vector<DWORD> buf;
-    if ((int)buf.size() < FW * FH) buf.resize(FW * FH);
-    View fv; fv.w = FW; fv.h = FH; fv.px = &buf[0];
-    flag_flat(fv);
-    for (int dy = 0; dy < h; ++dy) for (int dx = 0; dx < w; ++dx) {
-        double u = (dx + 0.5) / w, v = (dy + 0.5) / h;
-        double wave = sin(u * 6.2 - t * 2.2) + 0.22 * sin(u * 12.0 - t * 3.4 + v * 2.4);
-        double yoff = wave * (h * 0.045);
-        double sv = v - yoff / h;
-        if (sv < 0.0 || sv >= 1.0) continue;
-        int sx = (int)(u * FW); if (sx >= FW) sx = FW - 1; if (sx < 0) sx = 0;
-        int sy = (int)(sv * FH); if (sy < 0) sy = 0; if (sy >= FH) sy = FH - 1;
-        DWORD c = fv.px[sy * FW + sx];
-        double fold = cos(u * 6.2 - t * 2.2);
-        double m = 0.80 + 0.28 * fold + 0.07 * sin(v * 9.0 + u * 4.0);
-        if (m < 0.55) m = 0.55; if (m > 1.25) m = 1.25;
-        if (dx < w * 5 / 100) m *= 0.76;
-        if (dx > w * 94 / 100) m *= 0.88;
-        int rr = (int)(cr(c) * m), gg = (int)(cg(c) * m), bb = (int)(cb(c) * m);
-        pset(s, x + dx, y + dy, C(rr, gg, bb));
+    static bool flat_ready = false;
+    if (!flat_ready) {
+        buf.resize((size_t)FW * FH);
+        View fv; fv.w = FW; fv.h = FH; fv.px = &buf[0];
+        flag_flat(fv);
+        flat_ready = true;
+    }
+    struct WarpTable {
+        int w = 0, h = 0;
+        std::vector<short> sx;        // 目标列在平展图上的 x
+        std::vector<float> sa1, ca1;  // sin/cos(u*6.2)
+        std::vector<float> sa2, ca2;  // sin/cos(u*12 + v*2.4)
+        std::vector<float> vv;        // v
+        std::vector<float> base;      // 0.80 + 0.07*sin(v*9 + u*4)
+        std::vector<float> edge;      // 左右边缘压暗
+    };
+    static WarpTable tb;
+    if (tb.w != w || tb.h != h) {
+        tb.w = w; tb.h = h;
+        size_t n = (size_t)w * h;
+        tb.sa1.resize(n); tb.ca1.resize(n); tb.sa2.resize(n); tb.ca2.resize(n);
+        tb.vv.resize(n); tb.base.resize(n); tb.edge.resize(n);
+        tb.sx.resize(w);
+        for (int dx = 0; dx < w; ++dx) {
+            double u = (dx + 0.5) / w;
+            int px = (int)(u * FW); if (px >= FW) px = FW - 1; if (px < 0) px = 0;
+            tb.sx[dx] = (short)px;
+        }
+        for (int dy = 0; dy < h; ++dy) for (int dx = 0; dx < w; ++dx) {
+            double u = (dx + 0.5) / w, v = (dy + 0.5) / h;
+            size_t i = (size_t)dy * w + dx;
+            tb.sa1[i] = (float)sin(u * 6.2); tb.ca1[i] = (float)cos(u * 6.2);
+            tb.sa2[i] = (float)sin(u * 12.0 + v * 2.4); tb.ca2[i] = (float)cos(u * 12.0 + v * 2.4);
+            tb.vv[i] = (float)v;
+            tb.base[i] = (float)(0.80 + 0.07 * sin(v * 9.0 + u * 4.0));
+            float e = 1.0f;
+            if (dx < w * 5 / 100) e = 0.76f;
+            if (dx > w * 94 / 100) e = 0.88f;
+            tb.edge[i] = e;
+        }
+    }
+    double t = tsec(now);
+    const float b1 = (float)(t * 2.2), b2 = (float)(t * 3.4);
+    const float sb1 = sinf(b1), cb1 = cosf(b1), sb2 = sinf(b2), cb2 = cosf(b2);
+    for (int dy = 0; dy < h; ++dy) {
+        for (int dx = 0; dx < w; ++dx) {
+            size_t i = (size_t)dy * w + dx;
+            float s1 = tb.sa1[i], c1 = tb.ca1[i];
+            // wave = sin(u*6.2 - t*2.2) + 0.22*sin(u*12 - t*3.4 + v*2.4)
+            float wave = (s1 * cb1 - c1 * sb1) + 0.22f * (tb.sa2[i] * cb2 - tb.ca2[i] * sb2);
+            float sv = tb.vv[i] - wave * 0.045f;
+            if (sv < 0.0f || sv >= 1.0f) continue;
+            int sx = tb.sx[dx];
+            int sy = (int)(sv * FH); if (sy < 0) sy = 0; if (sy >= FH) sy = FH - 1;
+            DWORD c = buf[(size_t)sy * FW + sx];
+            // fold = cos(u*6.2 - t*2.2)，与 wave 的第一项同相。
+            float m = tb.base[i] + 0.28f * (c1 * cb1 + s1 * sb1);
+            if (m < 0.55f) m = 0.55f; if (m > 1.25f) m = 1.25f;
+            m *= tb.edge[i];
+            int rr = (int)(cr(c) * m), gg = (int)(cg(c) * m), bb = (int)(cb(c) * m);
+            pset(s, x + dx, y + dy, C(rr, gg, bb));
+        }
     }
 }
 
@@ -3665,7 +3711,26 @@ void init() {}
 
 void draw_mirror_frame(Surface& s, int x, int y, int w, int h, DWORD now) {
     if (!s.px || s.w <= 0 || s.h <= 0) return;
-    mirror_frame_impl(s, x, y, w, h, now);
+    mirror_frame_impl(s, x, y, w, h, now, true);
+}
+
+// 镜框与镜面本体（不含随时间移动的玻璃高光）。标题页把本体和镜中像一起缓存，
+// 高光每帧用 draw_mirror_glint 单独补画，避免整面镜子逐帧重算。
+void draw_mirror_frame_body(Surface& s, int x, int y, int w, int h) {
+    if (!s.px || s.w <= 0 || s.h <= 0) return;
+    mirror_frame_impl(s, x, y, w, h, 0, false);
+}
+
+void draw_mirror_glint(Surface& s, int x, int y, int w, int h, DWORD now) {
+    if (!s.px || s.w <= 0 || s.h <= 0 || w < 20 || h < 20) return;
+    double t = tsec(now);
+    int ft = w / 11; if (ft < 5) ft = 5; if (ft > 10) ft = 10;
+    int gx = x + ft, gy = y + ft, gw = w - ft * 2, gh = h - ft * 2;
+    for (int k = 0; k < 2; ++k) {
+        int sx = gx + (int)(gw * (0.12 + 0.28 * k + 0.04 * sin(t * 0.45 + k * 1.7)));
+        lineA(s, sx, gy + 3, sx + gw * 22 / 100, gy + gh - 3, C(210, 228, 238), 24);
+        lineA(s, sx + 3, gy + 3, sx + gw * 22 / 100 + 3, gy + gh - 3, C(210, 228, 238), 14);
+    }
 }
 
 void draw_oldflag(Surface& s, int x, int y, int w, int h, DWORD now) {
