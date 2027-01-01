@@ -154,15 +154,10 @@ public class MainActivity extends Activity {
                     }
                     return true;
                 case MotionEvent.ACTION_MOVE: {
-                    // 纵向拖动超过阈值才认定为滚动，避免轻点被当成拖动。
-                    if (!dragging) {
-                        float total = Math.abs(ev.getY() - downY);
-                        if (total > 24f) {
-                            dragging = true;
-                            lastDragY = ev.getY();
-                            sendDrag(ev.getX(), ev.getY());
-                        }
-                    } else if (Math.abs(ev.getY() - lastDragY) >= 4f) {
+                    // 超过 24px 才认定为拖动，仅用于抬起时不触发点按。
+                    if (!dragging && Math.abs(ev.getY() - downY) > 24f) dragging = true;
+                    // 每个移动事件都上报，不再按 4px 阈值丢步：滚动距离与手指位移一一对应。
+                    if (Math.abs(ev.getY() - lastDragY) >= 0.5f) {
                         lastDragY = ev.getY();
                         sendDrag(ev.getX(), ev.getY());
                     }

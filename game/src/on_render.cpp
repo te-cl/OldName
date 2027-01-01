@@ -2099,7 +2099,7 @@ static const char* kHelpTitle[ON_HELP_PAGES] = {"内容提示与操作", "存档
 static const char* kHelpText[ON_HELP_PAGES] = {
     "内容提示\n\n本作含有自杀、暴力、政治迫害等虚构情节，可能引起不适。故事发生在完全架空的完美民主共和国，人物、机构、事件均为虚构。如感不适，请停止游玩。\n\n操作\n\nEnter、空格或鼠标左键推进；A 自动播放；按住 Ctrl 快进；Tab 或 L 回顾；Esc 打开菜单；F11 切换全屏；方向键选择，Enter 确定，数字键可直接选择选项。",
     "存档与章节\n\n手动存档 300 格，分 15 页，每次选择前自动存档一次，BE 触发后回到读档界面。章节可自由选择。直接进入的章节无法存档，可点亮结局。存档位于 %APPDATA%\\OldName\\save（不可写时退到程序目录 save），卸载不会删除。\n\n结局\n\n共 61 个结局，包括 10 个主要结局与 51 个分支结局。主菜单“结局”中已点亮显示标题，未解锁显示“未解锁”；统计跨存档保留。",
-    "制作与许可\n\n《旧名字》v0.2.30。Copyright (c) 2026-2027 te-cl。程序源码采用 GNU AGPL-3.0，许可全文见随包 LICENSE。剧本、立绘、背景与界面为原创；立绘与背景由 C++ 代码实时绘制。字体为系统宋体，音效由程序合成；配乐录音来源见 THIRD_PARTY.md，仅供内部试听。\n\n版本与反馈\n\n更新记录见 CHANGELOG.md。如遇存档或显示问题，可切换窗口模式或改读自动存档。",
+    "制作与许可\n\n《旧名字》v0.2.31。Copyright (c) 2026-2027 te-cl。程序源码采用 GNU AGPL-3.0，许可全文见随包 LICENSE。剧本、立绘、背景与界面为原创；立绘与背景由 C++ 代码实时绘制。字体为系统宋体，音效由程序合成；配乐录音来源见 THIRD_PARTY.md，仅供内部试听。\n\n版本与反馈\n\n更新记录见 CHANGELOG.md。如遇存档或显示问题，可切换窗口模式或改读自动存档。",
     "世界观\n\n完美民主共和国，旧称赤旌劳动者共和国。临镜市，铅字巷，铁炉街，蓝杉塔，恒光机电，微光智能，临镜七中。故事从二〇一七年六月的一次统选考开始。\n\n说明\n\n请不要局限于游戏。不妨稍稍关注现实。\n\n免责声明\n\n本故事纯属虚构，与现实中一切人物、团体、事件无关。如有雷同，纯属巧合。本作不代表作者或任何人及组织的政治立场等一切观点态度。"
 };
 
@@ -2284,20 +2284,31 @@ void OnRender::draw_backlog(Game& g, Surface& s) {
         lines.push_back(L""); cols.push_back(0);
     }
     int total = (int)lines.size();
-    int visible = 11;
-    int step = 19;
-    int maxs = total - visible;
-    if (maxs < 0) maxs = 0;
+    if (total == 0) {
+        text_center(s, 240, 132, "还没有可回顾的台词。", RGB(150, 144, 128), FONT_SMALL, false);
+        return;
+    }
+    const int visible = 11, step = 19;
+    int maxs = g.backlog_max_scroll();
     if (g.backlog_scroll_ > maxs) g.backlog_scroll_ = maxs;
     if (g.backlog_scroll_ < 0) g.backlog_scroll_ = 0;
-    int start = total - visible - g.backlog_scroll_;
-    if (start < 0) start = 0;
-    int y = 40;
-    for (int i = start; i < total && i < start + visible; ++i) {
-        if (!lines[i].empty()) art::draw_text(s, 28, y, lines[i], cols[i] ? cols[i] : RGB(224, 218, 204), FONT_SMALL, true);
-        y += step;
+    // 像素级滚动：backlog_scroll_ 是已滚动像素数，行可以停在半截。
+    // 先把整屏拷到离屏面，在离屏面上按像素偏移画字，再只把可视区拷回，越界行自然被裁掉。
+    static Surface off;
+    if (!off.px) off.create(VN_W, VN_H);
+    if (!off.px) return;
+    memcpy(off.px, s.px, sizeof(DWORD) * (size_t)VN_W * (size_t)VN_H);
+    int off_y = (total > visible) ? ((total - visible) * step - g.backlog_scroll_) : 0;
+    for (int i = 0; i < total; ++i) {
+        if (lines[i].empty()) continue;
+        int y = 40 + i * step - off_y;
+        if (y >= 250 || y + 14 <= 40) continue;
+        art::draw_text(off, 28, y, lines[i], cols[i] ? cols[i] : RGB(224, 218, 204), FONT_SMALL, true);
     }
-    if (total == 0) text_center(s, 240, 132, "还没有可回顾的台词。", RGB(150, 144, 128), FONT_SMALL, false);
+    const int cx0 = 16, cx1 = 464, cy0 = 40, cy1 = 250;
+    for (int y = cy0; y < cy1; ++y) {
+        memcpy(&s.px[(size_t)y * VN_W + cx0], &off.px[(size_t)y * VN_W + cx0], sizeof(DWORD) * (size_t)(cx1 - cx0));
+    }
 }
 
 // ===================== 错误 =====================

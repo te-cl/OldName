@@ -1878,7 +1878,7 @@ void Game::on_wheel(int delta) {
             if (np >= 0 && np < 15) { load_page_ = np; if (load_sel_ > 0) load_sel_ = 1; refresh_page(); }
         }
     } else if (screen_ == SCR_BACKLOG) {
-        backlog_scroll_ += d * 2;
+        backlog_scroll_ += d * 2 * 19;
         int maxs = backlog_max_scroll();
         if (backlog_scroll_ > maxs) backlog_scroll_ = maxs;
         if (backlog_scroll_ < 0) backlog_scroll_ = 0;
@@ -2210,16 +2210,17 @@ int Game::backlog_max_scroll() {
         int n = (int)lay.lines.size();
         total += (n > 0 ? n : 1) + 1;
     }
-    int maxs = total - 11;
+    // 以像素为单位：一行 19px，可视 11 行。拖动时内容随手指逐像素移动。
+    int maxs = (total - 11) * 19;
     return maxs > 0 ? maxs : 0;
 }
 
 void Game::key_backlog(int vk) {
     if (vk == VK_ESCAPE || vk == VK_RETURN || vk == VK_SPACE || vk == 'L' || vk == VK_TAB) { pop_screen(); return; }
-    if (vk == VK_UP || vk == 'W') backlog_scroll_ += 3;
-    else if (vk == VK_DOWN || vk == 'S') backlog_scroll_ -= 3;
-    else if (vk == VK_PRIOR) backlog_scroll_ += 10;
-    else if (vk == VK_NEXT) backlog_scroll_ -= 10;
+    if (vk == VK_UP || vk == 'W') backlog_scroll_ += 3 * 19;
+    else if (vk == VK_DOWN || vk == 'S') backlog_scroll_ -= 3 * 19;
+    else if (vk == VK_PRIOR) backlog_scroll_ += 10 * 19;
+    else if (vk == VK_NEXT) backlog_scroll_ -= 10 * 19;
     int maxs = backlog_max_scroll();
     if (backlog_scroll_ > maxs) backlog_scroll_ = maxs;
     if (backlog_scroll_ < 0) backlog_scroll_ = 0;
@@ -2380,12 +2381,8 @@ void Game::on_drag(int x, int y) {
     drag_last_y_ = y;
     if (dy == 0) return;
     if (screen_ == SCR_BACKLOG) {
-        // 向下拖回看更早的台词：每 18 像素折算一行。
-        drag_acc_ += dy;
-        int steps = drag_acc_ / 18;
-        drag_acc_ -= steps * 18;
-        if (steps == 0) return;
-        backlog_scroll_ += steps;
+        // 向下拖回看更早的台词。滚动量就是手指位移，逐像素跟随，不再按行取整跳动。
+        backlog_scroll_ += dy;
         int maxs = backlog_max_scroll();
         if (backlog_scroll_ > maxs) backlog_scroll_ = maxs;
         if (backlog_scroll_ < 0) backlog_scroll_ = 0;
@@ -2542,11 +2539,11 @@ void Game::debug_state(const std::string& state) {
     if (state.compare(0, 6, "update") == 0) {
         screen_ = SCR_UPDATE;
         upd_state_ = 1;
-        upd_tag_ = "v0.2.30";
-        upd_url_ = "https://github.com/te-cl/OldName/releases/tag/v0.2.30";
-        upd_asset_name_ = "OldName-0.2.30-setup.exe";
-        upd_asset_url_ = "https://github.com/te-cl/OldName/releases/download/v0.2.30/OldName-0.2.30-setup.exe";
-        upd_path_ = "C:////Temp////OldName-0.2.30-setup.exe";
+        upd_tag_ = "v0.2.31";
+        upd_url_ = "https://github.com/te-cl/OldName/releases/tag/v0.2.31";
+        upd_asset_name_ = "OldName-0.2.31-setup.exe";
+        upd_asset_url_ = "https://github.com/te-cl/OldName/releases/download/v0.2.31/OldName-0.2.31-setup.exe";
+        upd_path_ = "C:////Temp////OldName-0.2.31-setup.exe";
         if (state == "update_latest") upd_state_ = 2;
         else if (state == "update_found") upd_state_ = 3;
         else if (state == "update_fail") { upd_state_ = 4; upd_msg_ = "连接失败（12029）"; }
@@ -2565,11 +2562,11 @@ void Game::debug_state(const std::string& state) {
     if (state.compare(0, 6, "update") == 0) {
         screen_ = SCR_UPDATE;
         upd_state_ = 1;
-        upd_tag_ = "v0.2.30";
-        upd_url_ = "https://github.com/te-cl/OldName/releases/tag/v0.2.30";
-        upd_asset_name_ = "OldName-0.2.30-setup.exe";
-        upd_asset_url_ = "https://github.com/te-cl/OldName/releases/download/v0.2.30/OldName-0.2.30-setup.exe";
-        upd_path_ = "C:////Temp////OldName-0.2.30-setup.exe";
+        upd_tag_ = "v0.2.31";
+        upd_url_ = "https://github.com/te-cl/OldName/releases/tag/v0.2.31";
+        upd_asset_name_ = "OldName-0.2.31-setup.exe";
+        upd_asset_url_ = "https://github.com/te-cl/OldName/releases/download/v0.2.31/OldName-0.2.31-setup.exe";
+        upd_path_ = "C:////Temp////OldName-0.2.31-setup.exe";
         if (state == "update_latest") upd_state_ = 2;
         else if (state == "update_found") upd_state_ = 3;
         else if (state == "update_fail") { upd_state_ = 4; upd_msg_ = "连接失败（12029）"; }
@@ -2738,7 +2735,7 @@ void Game::debug_state(const std::string& state) {
         if (state == "puzzle_success" && pz_) { pz_sel_ = pz_->answer; submit_puzzle(); }
         return;
     }
-    if (state == "save" || state == "load" || state == "menu" || state == "backlog" || state.compare(0, 5, "load:") == 0) {
+    if (state == "save" || state == "load" || state == "menu" || state == "backlog" || state == "backlog_mid" || state.compare(0, 5, "load:") == 0) {
         // 先搭一个带立绘/对话框的场景，再进覆盖层
         int sayi = -1;
         for (int i = 0; i < (int)data_.cmds.size(); ++i) {
@@ -2755,7 +2752,9 @@ void Game::debug_state(const std::string& state) {
         debug_apply_say(sayi);
         reading_mode_ = (state != "menu" && state != "save");
         if (state == "menu") { reading_mode_ = false; open_menu(); menu_sel_ = 0; return; }
-        if (state == "backlog") {
+        if (state == "backlog" || state == "backlog_mid") {
+            screen_ = SCR_STORY;
+            nav_stack_.clear();
             // 从真实剧本里取最近几条下框台词填入回顾
             int count = 0;
             for (int i = sayi; i >= 0 && count < 6; --i) {
@@ -2772,6 +2771,7 @@ void Game::debug_state(const std::string& state) {
             // 走真实路径：先打开菜单，再触发“回顾”，确保菜单项也能进入回顾。
             open_menu();
             activate_menu(5);
+            if (state == "backlog_mid") backlog_scroll_ = 47;  // 2 行 + 9px，检查像素级滚动的裁切
             return;
         }
         if (state == "save") {

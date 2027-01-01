@@ -306,9 +306,9 @@ static int run_capture(const std::string& dir) {
     s.create(VN_W, VN_H);
     static const char* states[] = {
         "title", "title_err", "title_err_off", "disclaimer", "chapter", "epigraph", "gunquote", "story", "story_say", "phone", "tv", "screen", "radio",
-        "more", "quit_confirm",
+        "more", "quit_confirm", "backlog_mid",
         "update_check", "update_latest", "update_found", "update_fail", "update_dl", "update_done", "update_dlfail",
-        "more", "quit_confirm",
+        "more", "quit_confirm", "backlog_mid",
         "update_check", "update_latest", "update_found", "update_fail", "update_dl", "update_done", "update_dlfail",
         "choice", "choice_disabled", "puzzle", "puzzle_wrong", "puzzle_success",
         "save", "load", "load_be", "settings", "endings", "endings_all", "help", "chapters", "ending_card", "ending_result",

@@ -10,7 +10,7 @@
 namespace upd {
 
 struct Result {
-    std::string tag;        // 最新版本标签，如 v0.2.30
+    std::string tag;        // 最新版本标签，如 v0.2.31
     std::string html_url;   // 发布页地址
     std::string asset_name; // 选中的安装包文件名
     std::string asset_url;  // 安装包下载地址
