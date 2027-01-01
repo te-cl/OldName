@@ -4,7 +4,7 @@
 
 ## 运行
 
-使用 GitHub Releases 的 `OldName-0.2.22-html.zip`，完整解压后双击 `index.html`，或将整个目录放入任意静态 HTTP 服务器后访问。不要只单独复制 `index.html`，`data/` 与 `art/` 必须与页面位于同一目录结构下。页面完全离线，不联网。
+使用 GitHub Releases 的 `OldName-0.2.23-html.zip`，完整解压后双击 `index.html`，或将整个目录放入任意静态 HTTP 服务器后访问。不要只单独复制 `index.html`，`data/` 与 `art/` 必须与页面位于同一目录结构下。页面完全离线，不联网。
 
 `file://` 下读取 `data/bundle.js`；HTTP 下优先读取 `data/` 中的 `.rt` 与 `.json` 文件，读取失败时回退到 `data/bundle.js`。音频与配乐使用相对路径。
 

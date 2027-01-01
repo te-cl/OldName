@@ -1,10 +1,9 @@
 package com.oldname.vn;
 
 import android.content.res.AssetManager;
-import android.view.Surface;
 
 /**
- * C++ 引擎的原生接口。所有方法都在类锁内执行，触摸、返回键与渲染线程互不交叉。
+ * C++ 引擎的原生接口。所有方法都在类锁内执行，初始化、渲染与触摸互不交叉。
  */
 public final class NativeBridge {
     static {
@@ -13,10 +12,11 @@ public final class NativeBridge {
 
     private NativeBridge() {}
 
-    public static synchronized native void nativeInit(AssetManager assets, String filesDir);
-    public static synchronized native void nativeSetSurface(Surface surface);
-    public static synchronized native void nativeResize(int w, int h);
-    public static synchronized native void nativeFrame();
+    /** 初始化引擎，返回 0 表示成功。 */
+    public static synchronized native int nativeInit(AssetManager assets, String filesDir);
+    /** 渲染一帧并写入 ARGB 像素数组，返回 0 表示成功。 */
+    public static synchronized native int nativeFrame(int[] argb);
+    /** 触摸点使用游戏画布坐标，范围 0 到 479、0 到 269。 */
     public static synchronized native void nativeTouch(int x, int y);
     public static synchronized native int nativeBack();
     public static synchronized native void nativePause();

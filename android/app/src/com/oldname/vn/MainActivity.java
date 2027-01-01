@@ -1,13 +1,18 @@
 package com.oldname.vn;
 
 import android.app.Activity;
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Rect;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
-import android.view.Gravity;
 import android.view.MotionEvent;
-import android.view.SurfaceHolder;
-import android.view.SurfaceView;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
@@ -16,33 +21,93 @@ import android.widget.TextView;
 
 /**
  * 《旧名字》Android 原生版。
- * 画面由 C++ 引擎在 480x270 画布上绘制后等比放大到 SurfaceView；
- * 不申请网络与存储权限，文本数据首次启动时解包到应用私有目录，配乐直接读取 APK 资产。
+ * 引擎在 480x270 画布上绘制 ARGB 像素，普通 View 把画布等比绘制到屏幕。
+ * 不使用 SurfaceView 与 ANativeWindow，画面与界面文字都在同一窗口层，避免独立 Surface 造成的黑屏。
  */
-public class MainActivity extends Activity implements SurfaceHolder.Callback {
+public class MainActivity extends Activity {
+    static final int VN_W = 480;
+    static final int VN_H = 270;
     private GameView view;
     private TextView loadingView;
     private Thread initThread;
-    private Thread renderThread;
+    private final Handler handler = new Handler(Looper.getMainLooper());
     private volatile boolean running = false;
     private volatile boolean ready = false;
-    private volatile boolean hasSurface = false;
-    private volatile boolean firstFrameShown = false;
+    private volatile boolean paused = false;
     private long lastBack = 0L;
-    private float downX = 0f, downY = 0f;
 
-    private final class GameView extends SurfaceView {
-        GameView(android.content.Context ctx) {
+    private final class GameView extends View {
+        final int[] pixels = new int[VN_W * VN_H];
+        final Bitmap bitmap = Bitmap.createBitmap(VN_W, VN_H, Bitmap.Config.ARGB_8888);
+        final Paint paint = new Paint();
+        final Rect dst = new Rect();
+        float downX = 0f, downY = 0f;
+        boolean hasFrame = false;
+
+        GameView(Context ctx) {
             super(ctx);
-            setBackgroundColor(0xFF05070A);
-            getHolder().addCallback(MainActivity.this);
             setFocusable(true);
             setFocusableInTouchMode(true);
+            paint.setFilterBitmap(false);
+            paint.setAntiAlias(false);
+            paint.setDither(false);
+        }
+
+        @Override
+        protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            super.onSizeChanged(w, h, oldw, oldh);
+            if (w <= 0 || h <= 0) return;
+            int dw = w, dh = (int) ((long) w * VN_H / VN_W);
+            if (dh > h) {
+                dh = h;
+                dw = (int) ((long) h * VN_W / VN_H);
+            }
+            int ox = (w - dw) / 2, oy = (h - dh) / 2;
+            dst.set(ox, oy, ox + dw, oy + dh);
+        }
+
+        void step() {
+            if (!ready) return;
+            int r;
+            try {
+                r = NativeBridge.nativeFrame(pixels);
+            } catch (Throwable t) {
+                android.util.Log.e("OldName", "nativeFrame failed", t);
+                return;
+            }
+            if (r != 0) return;
+            bitmap.setPixels(pixels, 0, VN_W, 0, 0, VN_W, VN_H);
+            hasFrame = true;
+            invalidate();
+            if (loadingView != null && loadingView.getVisibility() == View.VISIBLE) {
+                loadingView.setVisibility(View.GONE);
+            }
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            canvas.drawColor(Color.BLACK);
+            if (!hasFrame || dst.isEmpty()) return;
+            canvas.drawBitmap(bitmap, null, dst, paint);
+        }
+
+        private void sendTouch(float x, float y) {
+            if (!hasFrame || dst.width() <= 0 || dst.height() <= 0) return;
+            int vx = (int) ((x - dst.left) * VN_W / dst.width());
+            int vy = (int) ((y - dst.top) * VN_H / dst.height());
+            if (vx < 0) vx = 0;
+            if (vy < 0) vy = 0;
+            if (vx >= VN_W) vx = VN_W - 1;
+            if (vy >= VN_H) vy = VN_H - 1;
+            try {
+                NativeBridge.nativeTouch(vx, vy);
+            } catch (Throwable t) {
+                android.util.Log.e("OldName", "nativeTouch failed", t);
+            }
         }
 
         @Override
         public boolean onTouchEvent(MotionEvent ev) {
-            if (!ready) return true;
             switch (ev.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     downX = ev.getX();
@@ -51,9 +116,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
                 case MotionEvent.ACTION_UP: {
                     float dx = ev.getX() - downX;
                     float dy = ev.getY() - downY;
-                    if (dx * dx + dy * dy < 1600f) {
-                        NativeBridge.nativeTouch((int) ev.getX(), (int) ev.getY());
-                    }
+                    if (dx * dx + dy * dy < 2500f) sendTouch(ev.getX(), ev.getY());
                     return true;
                 }
                 default:
@@ -61,6 +124,19 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             }
         }
     }
+
+    private final Runnable frameLoop = new Runnable() {
+        @Override
+        public void run() {
+            if (!running || paused) return;
+            long start = SystemClock.uptimeMillis();
+            if (view != null) view.step();
+            long spent = SystemClock.uptimeMillis() - start;
+            long wait = 33 - spent;
+            if (wait < 2) wait = 2;
+            handler.postDelayed(this, wait);
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -74,7 +150,11 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
             lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             getWindow().setAttributes(lp);
         }
-        NativeAudio.attach(this);
+        try {
+            NativeAudio.attach(this);
+        } catch (Throwable t) {
+            android.util.Log.e("OldName", "audio attach failed", t);
+        }
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(0xFF05070A);
@@ -86,7 +166,7 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         loadingView.setText("旧名字\n正在载入");
         loadingView.setTextColor(0xFFE6D8BA);
         loadingView.setTextSize(20f);
-        loadingView.setGravity(Gravity.CENTER);
+        loadingView.setGravity(android.view.Gravity.CENTER);
         loadingView.setBackgroundColor(0xFF05070A);
         root.addView(loadingView, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
@@ -97,49 +177,23 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
         initThread = new Thread(new Runnable() {
             @Override
             public void run() {
+                String msg = null;
                 try {
-                    NativeBridge.nativeInit(getAssets(), getFilesDir().getAbsolutePath());
+                    int r = NativeBridge.nativeInit(getAssets(), getFilesDir().getAbsolutePath());
+                    if (r != 0) msg = "载入失败，请重新打开应用。";
                 } catch (Throwable t) {
                     android.util.Log.e("OldName", "nativeInit failed", t);
-                    showLoadError("载入失败，请重新打开应用。");
+                    msg = "载入失败，请确认设备为 64 位或 32 位 ARM、x86_64 架构。";
                 }
-                ready = true;
+                if (msg == null) {
+                    ready = true;
+                } else {
+                    showLoadError(msg);
+                }
+                handler.post(frameLoop);
             }
         }, "OldNameInit");
         initThread.start();
-
-        renderThread = new Thread(new Runnable() {
-            @Override
-            public void run() {
-                while (running) {
-                    long start = SystemClock.uptimeMillis();
-                    if (ready && hasSurface) {
-                        try {
-                            NativeBridge.nativeFrame();
-                            if (!firstFrameShown) {
-                                firstFrameShown = true;
-                                runOnUiThread(new Runnable() {
-                                    @Override
-                                    public void run() {
-                                        if (loadingView != null) loadingView.setVisibility(View.GONE);
-                                    }
-                                });
-                            }
-                        } catch (Throwable t) {
-                            android.util.Log.e("OldName", "frame failed", t);
-                        }
-                    }
-                    long spent = SystemClock.uptimeMillis() - start;
-                    long wait = 33 - spent;
-                    if (wait > 0) {
-                        try { Thread.sleep(wait); } catch (InterruptedException ignored) {}
-                    } else {
-                        Thread.yield();
-                    }
-                }
-            }
-        }, "OldNameRender");
-        renderThread.start();
     }
 
     private void showLoadError(final String msg) {
@@ -173,23 +227,6 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
     }
 
     @Override
-    public void surfaceCreated(SurfaceHolder holder) {
-        hasSurface = true;
-        NativeBridge.nativeSetSurface(holder.getSurface());
-    }
-
-    @Override
-    public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
-        NativeBridge.nativeResize(width, height);
-    }
-
-    @Override
-    public void surfaceDestroyed(SurfaceHolder holder) {
-        hasSurface = false;
-        NativeBridge.nativeSetSurface(null);
-    }
-
-    @Override
     public void onBackPressed() {
         long now = SystemClock.uptimeMillis();
         int handled = 1;
@@ -209,24 +246,25 @@ public class MainActivity extends Activity implements SurfaceHolder.Callback {
 
     @Override
     protected void onPause() {
-        NativeBridge.nativePause();
+        paused = true;
+        handler.removeCallbacks(frameLoop);
+        try { NativeBridge.nativePause(); } catch (Throwable ignored) {}
         super.onPause();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        paused = false;
         applyImmersive();
-        NativeBridge.nativeResume();
+        try { NativeBridge.nativeResume(); } catch (Throwable ignored) {}
+        if (running) handler.post(frameLoop);
     }
 
     @Override
     protected void onDestroy() {
         running = false;
-        if (renderThread != null) {
-            try { renderThread.join(500); } catch (InterruptedException ignored) {}
-            renderThread = null;
-        }
+        handler.removeCallbacks(frameLoop);
         if (initThread != null) {
             try { initThread.join(1500); } catch (InterruptedException ignored) {}
             initThread = null;

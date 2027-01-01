@@ -2,6 +2,14 @@
 
 本文件记录《旧名字》各版本的变更。
 
+## 0.2.23
+
+- 重写 Android 端画面呈现。改用普通 View 与 Canvas 位图绘制，移除 SurfaceView 与 ANativeWindow，修复安装后黑屏无法进入的问题。
+- Android 端首帧渲染失败、原生库载入失败或数据解包失败时在载入页显示原因，不再停留在黑屏。
+- Android 端首次启动解包跳过 music 目录，配乐继续由 MediaPlayer 从 APK 资产直接播放。
+- 修复 android/build_apk.py 在 build_native 目录不存在时无法启动的问题。
+- 版本号统一为 0.2.23，Android versionCode 为 223。
+
 ## 0.2.22
 
 - 修复 Android 原生版首次启动黑屏。首次启动不再解包上百 MB 配乐，只解包不足 1 MB 的文本数据与点阵字体；配乐以未压缩资产由 MediaPlayer 流式播放；启动时显示载入提示，音频 JNI 引用在库加载时缓存。

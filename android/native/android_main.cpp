@@ -4,8 +4,6 @@
 #include <android/asset_manager.h>
 #include <android/asset_manager_jni.h>
 #include <android/log.h>
-#include <android/native_window.h>
-#include <android/native_window_jni.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <cstdio>
@@ -21,9 +19,6 @@
 static JavaVM* g_vm = NULL;
 static Game* g_game = NULL;
 static Surface g_frame;
-static ANativeWindow* g_window = NULL;
-static int g_win_w = 0, g_win_h = 0;       // SurfaceView 尺寸
-static int g_view_ox = 0, g_view_oy = 0, g_view_dw = 0, g_view_dh = 0; // 最近一次呈现的画面区域
 static std::string g_root_dir;
 
 // NativeAudio 的类引用与方法 ID 在 JNI_OnLoad 里按加载类的 ClassLoader 解析并缓存；
@@ -54,11 +49,13 @@ static bool copy_asset_file(AAssetManager* mgr, const std::string& asset_path, c
     return true;
 }
 
-static void extract_dir(AAssetManager* mgr, const std::string& asset_dir, const std::string& dst_dir) {
+// skip_music：顶层 data 下的 music 目录不解包，配乐由 MediaPlayer 直接从 APK 资产播放。
+static void extract_dir(AAssetManager* mgr, const std::string& asset_dir, const std::string& dst_dir, bool skip_music) {
     AAssetDir* d = AAssetManager_openDir(mgr, asset_dir.c_str());
     if (!d) return;
     const char* name;
     while ((name = AAssetDir_getNextFileName(d)) != NULL) {
+        if (skip_music && std::string(name) == "music") continue;
         std::string ap = asset_dir + "/" + name;
         std::string dp = dst_dir + "/" + name;
         AAsset* test = AAssetManager_open(mgr, ap.c_str(), AASSET_MODE_STREAMING);
@@ -67,7 +64,7 @@ static void extract_dir(AAssetManager* mgr, const std::string& asset_dir, const 
             copy_asset_file(mgr, ap, dp);
         } else {
             ensure_dir(dp);
-            extract_dir(mgr, ap, dp);
+            extract_dir(mgr, ap, dp, false);
         }
     }
     AAssetDir_close(d);
@@ -97,54 +94,19 @@ static bool extract_assets(JNIEnv* env, jobject asset_mgr_obj, const std::string
     ensure_dir(data_dst);
     // 只解包不足 1MB 的文本数据与点阵字体。配乐以未压缩资产形式留在 APK 内，
     // 由 MediaPlayer 通过 AssetFileDescriptor 直接播放，避免首次启动复制上百 MB 造成黑屏。
-    extract_dir(mgr, "data", data_dst);
+    extract_dir(mgr, "data", data_dst, true);
     // 首次解包后 version.tag 才存在，此时再读取并写入版本标记，避免每次启动重复解包。
     want = read_file(join_path(data_dst, "version.tag").c_str());
     if (!want.empty()) write_marker(marker_path, want);
     return file_exists(join_path(data_dst, "story.rt").c_str());
 }
 
-static void present(Surface& s) {
-    if (!g_window) return;
-    int ww = g_win_w, wh = g_win_h;
-    if (ww <= 0 || wh <= 0) {
-        ww = ANativeWindow_getWidth(g_window);
-        wh = ANativeWindow_getHeight(g_window);
+// 引擎画布 DWORD 为 0x00RRGGBB，转成 Android 位图需要的 0xAARRGGBB 交给 Java 绘制。
+static void to_argb(const Surface& s, jint* out, int count) {
+    for (int i = 0; i < count; ++i) {
+        DWORD c = s.px[i];
+        out[i] = (jint)(0xFF000000u | ((c & 0xFFu) << 16) | (c & 0xFF00u) | ((c >> 16) & 0xFFu));
     }
-    if (ww <= 0 || wh <= 0) return;
-    ANativeWindow_setBuffersGeometry(g_window, ww, wh, WINDOW_FORMAT_RGBA_8888);
-    ANativeWindow_Buffer buf;
-    if (ANativeWindow_lock(g_window, &buf, NULL) != 0) return;
-    uint32_t* dst = (uint32_t*)buf.bits;
-    int bw = buf.width, bh = buf.height, stride = buf.stride;
-    if (!dst || bw <= 0 || bh <= 0) { ANativeWindow_unlockAndPost(g_window); return; }
-
-    // 等比缩放铺满可用区域并居中，手机与平板不同宽高比下不变形。
-    int dw = bw, dh = (int)((long long)bw * VN_H / VN_W);
-    if (dh > bh) { dh = bh; dw = (int)((long long)bh * VN_W / VN_H); }
-    if (dw > bw) dw = bw;
-    if (dh > bh) dh = bh;
-    int ox = (bw - dw) / 2, oy = (bh - dh) / 2;
-    g_view_ox = ox; g_view_oy = oy; g_view_dw = dw; g_view_dh = dh;
-
-    for (int y = 0; y < bh; ++y) {
-        uint32_t* row = dst + (size_t)y * stride;
-        if (y < oy || y >= oy + dh) {
-            for (int x = 0; x < bw; ++x) row[x] = 0xFF000000u;
-            continue;
-        }
-        int sy = (int)((long long)(y - oy) * VN_H / dh);
-        if (sy >= VN_H) sy = VN_H - 1;
-        const DWORD* src = s.px + (size_t)sy * s.w;
-        for (int x = 0; x < bw; ++x) {
-            if (x < ox || x >= ox + dw) { row[x] = 0xFF000000u; continue; }
-            int sx = (int)((long long)(x - ox) * VN_W / dw);
-            if (sx >= VN_W) sx = VN_W - 1;
-            DWORD c = src[sx];
-            row[x] = 0xFF000000u | ((c & 0xFFu) << 16) | (c & 0xFF00u) | ((c >> 16) & 0xFFu);
-        }
-    }
-    ANativeWindow_unlockAndPost(g_window);
 }
 
 // ===================== 音频桥（由 audio.cpp 的非 Windows 分支调用） =====================
@@ -262,8 +224,8 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
 }
 
 // ===================== NativeBridge =====================
-JNIEXPORT void JNICALL Java_com_oldname_vn_NativeBridge_nativeInit(JNIEnv* env, jclass, jobject asset_mgr, jstring files_dir) {
-    if (g_game) return;
+JNIEXPORT jint JNICALL Java_com_oldname_vn_NativeBridge_nativeInit(JNIEnv* env, jclass, jobject asset_mgr, jstring files_dir) {
+    if (g_game) return 0;
     const char* fd = env->GetStringUTFChars(files_dir, NULL);
     g_root_dir = fd ? fd : "";
     env->ReleaseStringUTFChars(files_dir, fd);
@@ -276,47 +238,28 @@ JNIEXPORT void JNICALL Java_com_oldname_vn_NativeBridge_nativeInit(JNIEnv* env, 
     g_frame.create(VN_W, VN_H);
     g_game->init(NULL);
     LOGI("init done: assets_ok=%d data=%s", ok ? 1 : 0, data_path.c_str());
+    return g_game ? 0 : 1;
 }
 
-JNIEXPORT void JNICALL Java_com_oldname_vn_NativeBridge_nativeSetSurface(JNIEnv* env, jclass, jobject surface) {
-    if (g_window) {
-        ANativeWindow_release(g_window);
-        g_window = NULL;
-    }
-    if (surface) {
-        g_window = ANativeWindow_fromSurface(env, surface);
-        if (g_window) {
-            g_win_w = ANativeWindow_getWidth(g_window);
-            g_win_h = ANativeWindow_getHeight(g_window);
-        }
-    }
-}
-
-JNIEXPORT void JNICALL Java_com_oldname_vn_NativeBridge_nativeResize(JNIEnv*, jclass, jint w, jint h) {
-    g_win_w = w; g_win_h = h;
-    if (g_window) ANativeWindow_setBuffersGeometry(g_window, w, h, WINDOW_FORMAT_RGBA_8888);
-}
-
-JNIEXPORT void JNICALL Java_com_oldname_vn_NativeBridge_nativeFrame(JNIEnv*, jclass) {
-    if (!g_game) return;
+JNIEXPORT jint JNICALL Java_com_oldname_vn_NativeBridge_nativeFrame(JNIEnv* env, jclass, jintArray out) {
+    if (!g_game || !out) return 1;
+    if (env->GetArrayLength(out) < VN_W * VN_H) return 1;
     DWORD now = now_ms();
     g_game->tick(now);
     g_game->render(g_frame);
-    present(g_frame);
+    static std::vector<jint> argb(VN_W * VN_H);
+    to_argb(g_frame, argb.data(), VN_W * VN_H);
+    env->SetIntArrayRegion(out, 0, VN_W * VN_H, argb.data());
+    return 0;
 }
 
 JNIEXPORT void JNICALL Java_com_oldname_vn_NativeBridge_nativeTouch(JNIEnv*, jclass, jint x, jint y) {
     if (!g_game) return;
-    int ww = g_win_w, wh = g_win_h;
-    if (ww <= 0 || wh <= 0) return;
-    if (g_view_dw <= 0 || g_view_dh <= 0) return;
-    int vx = (int)((long long)(x - g_view_ox) * VN_W / g_view_dw);
-    int vy = (int)((long long)(y - g_view_oy) * VN_H / g_view_dh);
-    if (vx < 0) vx = 0;
-    if (vy < 0) vy = 0;
-    if (vx >= VN_W) vx = VN_W - 1;
-    if (vy >= VN_H) vy = VN_H - 1;
-    g_game->on_mouse(vx, vy, true, false);
+    if (x < 0) x = 0;
+    if (y < 0) y = 0;
+    if (x >= VN_W) x = VN_W - 1;
+    if (y >= VN_H) y = VN_H - 1;
+    g_game->on_mouse(x, y, true, false);
 }
 
 JNIEXPORT jint JNICALL Java_com_oldname_vn_NativeBridge_nativeBack(JNIEnv*, jclass) {
@@ -342,6 +285,5 @@ JNIEXPORT void JNICALL Java_com_oldname_vn_NativeBridge_nativeDestroy(JNIEnv*, j
         g_game = NULL;
     }
     g_frame.destroy();
-    if (g_window) { ANativeWindow_release(g_window); g_window = NULL; }
 }
 }  // extern "C"
