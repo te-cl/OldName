@@ -112,6 +112,8 @@ bool on_codex_draw(Surface& dst, int x, int y, const std::string& role, const st
                    const std::string& special, const std::string& emote, bool mirror, bool dim);
 bool on_codex_blood_overlay(Surface& dst, int x, int y, const std::string& role, const std::string& codex,
                             const std::string& special, const std::string& emote, bool mirror);
+bool on_codex_blood_overlay_rect(Surface& dst, int x, int y, int w, int h, const std::string& role, const std::string& codex,
+                                 const std::string& special, const std::string& emote, bool mirror);
 bool on_codex_draw_rect(Surface& dst, int x, int y, int w, int h, const std::string& role, const std::string& codex,
                         const std::string& special, const std::string& emote, bool mirror, bool dim);
 void on_layout_build(Surface& s, const std::wstring& text, FontId font, int maxw, int maxlines,
@@ -146,7 +148,11 @@ enum OnSettingsItem {
     SET_FULLSCREEN = 0, SET_TEXTSPEED, SET_AUTOSPEED, SET_MUSIC, SET_SFX, SET_SHAKE, SET_FLASH, SET_BACK
 };
 
-const int ON_TITLE_COUNT = 7;
+#ifdef _WIN32
+const int ON_TITLE_COUNT = 8;  // Windows 主菜单保留“退出”
+#else
+const int ON_TITLE_COUNT = 7;  // 触屏端没有独立退出项，标题页连按两次返回键退出
+#endif
 const int ON_TITLE_Y = 100;
 const int ON_TITLE_STEP = 17;
 const int ON_MENU_COUNT = 8;

@@ -385,7 +385,7 @@ void Game::toast(const std::wstring& t, int ms) {
 
 // ===================== 设置与进度 =====================
 void Game::load_settings() {
-    std::string t = read_file((save_dir() + "\\settings.ini").c_str());
+    std::string t = read_file(join_path(save_dir(), "settings.ini").c_str());
     if (t.empty()) return;
     std::vector<std::string> lines = on_split(t, '\n');
     for (size_t i = 0; i < lines.size(); ++i) {
@@ -412,7 +412,7 @@ void Game::save_settings() {
     o += "sfx_vol=" + std::to_string(set_sfx_) + "\n";
     o += "shake=" + std::to_string(set_shake_) + "\n";
     o += "flash=" + std::to_string(set_flash_) + "\n";
-    write_atomic(save_dir() + "\\settings.ini", o);
+    write_atomic(join_path(save_dir(), "settings.ini"), o);
 }
 void Game::apply_settings() {
     audio::set_music_volume(set_music_);
@@ -421,7 +421,7 @@ void Game::apply_settings() {
 
 void Game::load_progress() {
     unlocked_.clear();
-    std::string t = read_file((save_dir() + "\\progress.ini").c_str());
+    std::string t = read_file(join_path(save_dir(), "progress.ini").c_str());
     if (t.empty()) return;
     std::vector<std::string> lines = on_split(t, '\n');
     for (size_t i = 0; i < lines.size(); ++i) {
@@ -436,7 +436,7 @@ void Game::save_progress() {
     std::string o = "version=1\n";
     for (std::set<std::string>::iterator it = unlocked_.begin(); it != unlocked_.end(); ++it)
         o += "ending=" + *it + "\n";
-    write_atomic(save_dir() + "\\progress.ini", o);
+    write_atomic(join_path(save_dir(), "progress.ini"), o);
 }
 void Game::apply_ending_unlock(const std::string& id) {
     if (id.empty()) return;
@@ -636,13 +636,8 @@ void Game::refresh_continue() {
 void Game::enter_title() {
     screen_ = SCR_TITLE;
     title_sel_ = 0;
-    // 标题页左侧旧镜只照此刻的主角，状态每次进入标题重新抽。
-    {
-        static const char* kMirrorStates[] = {"平静", "疲惫", "认真", "惊讶", "恐惧", "麻木", "无面", "扭曲", "坚定"};
-        static unsigned mirror_seq = 0;
-        unsigned r = (unsigned)now_ms() * 2654435761u + (++mirror_seq) * 2246822519u;
-        title_mirror_emote_ = kMirrorStates[(r >> 7) % (sizeof(kMirrorStates) / sizeof(kMirrorStates[0]))];
-    }
+    // 标题页左侧旧镜固定为主角的镜中像（血污），不再随机抽取其他状态。
+    title_mirror_emote_ = "血污";
     nav_stack_.clear();
     mode_ = MODE_STORY;
     reading_mode_ = false;
@@ -727,6 +722,11 @@ void Game::activate_title(int item) {
     case 4: open_endings(); break;
     case 5: open_settings(); break;
     case 6: open_help(); break;
+    case 7:
+#ifdef _WIN32
+        quit_ = true;
+#endif
+        break;
     default: break;
     }
 }

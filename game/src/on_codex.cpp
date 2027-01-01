@@ -167,6 +167,59 @@ bool on_codex_draw_rect(Surface& dst, int x, int y, int w, int h, const std::str
     return true;
 }
 
+// 血渍形状（128×160 立绘坐标）：(cx, cy, rx, ry, r, g, b, alpha)
+struct BloodStain { int cx, cy, rx, ry, r, g, b, a; };
+static const BloodStain kBloodStains[] = {
+    {72, 46, 7, 9, 118, 18, 22, 218},     // 左脸血渍
+    {74, 56, 3, 6, 124, 20, 24, 210},     // 下颌血痕
+    {58, 33, 6, 3, 124, 20, 24, 170},     // 额发血点
+    {60, 80, 13, 18, 116, 16, 20, 222},   // 灰卫衣前襟浸透
+    {69, 95, 12, 15, 124, 20, 24, 212},   // 胸口血泊
+    {57, 92, 7, 14, 92, 11, 15, 170},     // 深血积块
+    {64, 108, 22, 10, 104, 14, 18, 165},  // 夹克下摆血晕
+    {86, 74, 7, 16, 110, 16, 20, 205},    // 右肩右袖
+    {89, 96, 5, 12, 98, 14, 18, 190},     // 右袖下段
+    {38, 96, 6, 14, 114, 18, 22, 205},    // 左袖
+    {36, 112, 5, 4, 130, 22, 26, 225},    // 左手血
+    {89, 112, 5, 4, 130, 22, 26, 225},    // 右手血
+    {58, 128, 5, 18, 104, 14, 18, 198},   // 左裤腿血痕
+    {71, 134, 4, 16, 110, 16, 20, 198},   // 右裤腿血痕
+    {53, 146, 4, 7, 96, 13, 16, 175},     // 左鞋血
+    {73, 147, 4, 7, 96, 13, 16, 175},     // 右鞋血
+};
+
+// 立绘坐标 (xx, yy) 处的血渍颜色；未覆盖返回 false。
+static bool blood_stain_at(int xx, int yy, int& br, int& bg, int& bb, int& ba) {
+    const int ns = (int)(sizeof(kBloodStains) / sizeof(kBloodStains[0]));
+    br = bg = bb = ba = 0;
+    int cnt = 0;
+    for (int k = 0; k < ns; ++k) {
+        const BloodStain& st = kBloodStains[k];
+        double dx = (double)(xx - st.cx) / (double)st.rx;
+        double dy = (double)(yy - st.cy) / (double)st.ry;
+        // 边缘做点状扰动，像泼上去的血而不是圆饼。
+        double wob = ((int)(((xx * 31 + yy * 17 + k * 13) % 7) - 3)) * 0.06;
+        if (dx * dx + dy * dy <= 1.0 + wob) { br = st.r; bg = st.g; bb = st.b; ba = st.a; cnt++; }
+    }
+    // 几道顺着布料滴下的血道。
+    if (cnt == 0) {
+        if ((xx == 62 || xx == 63) && yy >= 96 && yy <= 119) { br = 118; bg = 18; bb = 22; ba = 205; }
+        else if (xx == 69 && yy >= 104 && yy <= 117) { br = 124; bg = 20; bb = 24; ba = 195; }
+        else if ((xx == 55 || xx == 72) && yy >= 118 && yy <= 140) { br = 110; bg = 16; bb = 20; ba = 195; }
+        else if (xx == 75 && yy >= 50 && yy <= 64) { br = 126; bg = 20; bb = 24; ba = 200; }
+    }
+    return ba > 0;
+}
+
+static void blood_blend(Surface& dst, int tx, int ty, int br, int bg, int bb, int ba) {
+    DWORD d = dst.px[(size_t)ty * dst.w + tx];
+    int dr = vn_r(d), dg = vn_g(d), db = vn_b(d);
+    int rr = (br * ba + dr * (255 - ba)) / 255;
+    int gg = (bg * ba + dg * (255 - ba)) / 255;
+    int bb2 = (bb * ba + db * (255 - ba)) / 255;
+    dst.px[(size_t)ty * dst.w + tx] = RGB(rr, gg, bb2);
+}
+
 // 在原立绘上叠加血渍：只在原图不透明像素上混色，不重画人物。
 bool on_codex_blood_overlay(Surface& dst, int x, int y, const std::string& role, const std::string& codex,
                             const std::string& special, const std::string& emote, bool mirror) {
@@ -174,27 +227,6 @@ bool on_codex_blood_overlay(Surface& dst, int x, int y, const std::string& role,
     const PortraitCache* pc = get_portrait(role, codex, special, emote, mirror, key);
     if (!pc || pc->rgba.empty() || !dst.px || !dst.w || !dst.h) return false;
     int w = pc->w, h = pc->h;
-    // 血渍形状（128×160 立绘坐标）：(cx, cy, rx, ry, r, g, b, alpha)
-    struct Stain { int cx, cy, rx, ry, r, g, b, a; };
-    static const Stain stains[] = {
-        {72, 46, 7, 9, 118, 18, 22, 218},     // 左脸血渍
-        {74, 56, 3, 6, 124, 20, 24, 210},     // 下颌血痕
-        {58, 33, 6, 3, 124, 20, 24, 170},     // 额发血点
-        {60, 80, 13, 18, 116, 16, 20, 222},   // 灰卫衣前襟浸透
-        {69, 95, 12, 15, 124, 20, 24, 212},   // 胸口血泊
-        {57, 92, 7, 14, 92, 11, 15, 170},     // 深血积块
-        {64, 108, 22, 10, 104, 14, 18, 165},  // 夹克下摆血晕
-        {86, 74, 7, 16, 110, 16, 20, 205},    // 右肩右袖
-        {89, 96, 5, 12, 98, 14, 18, 190},     // 右袖下段
-        {38, 96, 6, 14, 114, 18, 22, 205},    // 左袖
-        {36, 112, 5, 4, 130, 22, 26, 225},    // 左手血
-        {89, 112, 5, 4, 130, 22, 26, 225},    // 右手血
-        {58, 128, 5, 18, 104, 14, 18, 198},   // 左裤腿血痕
-        {71, 134, 4, 16, 110, 16, 20, 198},   // 右裤腿血痕
-        {53, 146, 4, 7, 96, 13, 16, 175},     // 左鞋血
-        {73, 147, 4, 7, 96, 13, 16, 175},     // 右鞋血
-    };
-    const int ns = (int)(sizeof(stains) / sizeof(stains[0]));
     const unsigned char* src = &pc->rgba[0];
     for (int yy = 0; yy < h; ++yy) {
         int ty = y + yy;
@@ -204,32 +236,41 @@ bool on_codex_blood_overlay(Surface& dst, int x, int y, const std::string& role,
             if (p[3] < 40) continue;  // 透明处（镜面底）不画
             int tx = x + xx;
             if (tx < 0 || tx >= dst.w) continue;
-            int br = 0, bg = 0, bb = 0, ba = 0, cnt = 0;
-            for (int k = 0; k < ns; ++k) {
-                const Stain& st = stains[k];
-                double dx = (double)(xx - st.cx) / (double)st.rx;
-                double dy = (double)(yy - st.cy) / (double)st.ry;
-                // 边缘做点状扰动，像泼上去的血而不是圆饼。
-                double wob = ((int)(((xx * 31 + yy * 17 + k * 13) % 7) - 3)) * 0.06;
-                if (dx * dx + dy * dy <= 1.0 + wob) {
-                    br = st.r; bg = st.g; bb = st.b; ba = st.a; cnt++;
-                }
-            }
-            // 几道顺着布料滴下的血道。
-            if (cnt == 0) {
-                if ((xx == 62 || xx == 63) && yy >= 96 && yy <= 119) { br = 118; bg = 18; bb = 22; ba = 205; }
-                else if (xx == 69 && yy >= 104 && yy <= 117) { br = 124; bg = 20; bb = 24; ba = 195; }
-                else if ((xx == 55 || xx == 72) && yy >= 118 && yy <= 140) { br = 110; bg = 16; bb = 20; ba = 195; }
-                else if (xx == 75 && yy >= 50 && yy <= 64) { br = 126; bg = 20; bb = 24; ba = 200; }
-            }
-            if (ba > 0) {
-                DWORD d = dst.px[(size_t)ty * dst.w + tx];
-                int dr = vn_r(d), dg = vn_g(d), db = vn_b(d);
-                int rr = (br * ba + dr * (255 - ba)) / 255;
-                int gg = (bg * ba + dg * (255 - ba)) / 255;
-                int bb2 = (bb * ba + db * (255 - ba)) / 255;
-                dst.px[(size_t)ty * dst.w + tx] = RGB(rr, gg, bb2);
-            }
+            int br = 0, bg = 0, bb = 0, ba = 0;
+            if (blood_stain_at(xx, yy, br, bg, bb, ba)) blood_blend(dst, tx, ty, br, bg, bb, ba);
+        }
+    }
+    return true;
+}
+
+// 与 on_codex_draw_rect 相同的缩放与居中，把血渍一起缩放后叠到目标矩形里。标题页小镜框用。
+bool on_codex_blood_overlay_rect(Surface& dst, int x, int y, int w, int h, const std::string& role, const std::string& codex,
+                                 const std::string& special, const std::string& emote, bool mirror) {
+    std::string key;
+    const PortraitCache* pc = get_portrait(role, codex, special, emote, mirror, key);
+    if (!pc || pc->rgba.empty() || !dst.px || !dst.w || !dst.h) return false;
+    int sw = pc->w, sh = pc->h;
+    if (sw <= 0 || sh <= 0 || w <= 0 || h <= 0) return false;
+    int dw = w, dh = (int)((long long)w * sh / sw);
+    if (dh > h) { dh = h; dw = (int)((long long)h * sw / sh); }
+    if (dw < 1) dw = 1;
+    if (dh < 1) dh = 1;
+    int ox = x + (w - dw) / 2, oy = y + (h - dh) / 2;
+    const unsigned char* src = &pc->rgba[0];
+    for (int yy = 0; yy < dh; ++yy) {
+        int ty = oy + yy;
+        if (ty < 0 || ty >= dst.h) continue;
+        int sy = (int)((long long)yy * sh / dh);
+        if (sy >= sh) sy = sh - 1;
+        for (int xx = 0; xx < dw; ++xx) {
+            int tx = ox + xx;
+            if (tx < 0 || tx >= dst.w) continue;
+            int sx = (int)((long long)xx * sw / dw);
+            if (sx >= sw) sx = sw - 1;
+            const unsigned char* p = src + ((size_t)sy * sw + sx) * 4;
+            if (p[3] < 40) continue;
+            int br = 0, bg = 0, bb = 0, ba = 0;
+            if (blood_stain_at(sx, sy, br, bg, bb, ba)) blood_blend(dst, tx, ty, br, bg, bb, ba);
         }
     }
     return true;

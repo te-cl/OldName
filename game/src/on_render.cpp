@@ -750,11 +750,13 @@ void OnRender::draw_title(Game& g, Surface& s) {
     // 左侧旧镜，右侧旧旗
     oldname_art::draw_mirror_frame(s, 28, 46, 92, 122, g.now_);
     {
-        // 镜中是此刻的主角：状态每次进入标题随机，只照现在，不映别人。
+        // 镜中是主角的镜中像：疲惫立绘叠血渍，与剧情中旧镜里的血污主角一致。
         // 镜面内沿与 mirror_frame_impl 一致（w=92，框边 8px）。
         const int gx = 28 + 8, gy = 46 + 8, gw = 92 - 16, gh = 122 - 16, pad = 2;
         on_codex_draw_rect(s, gx + pad, gy + pad, gw - pad * 2, gh - pad * 2,
-                           "我", g.role_codex("我"), g.role_special("我"), g.title_mirror_emote_, true, false);
+                           "我", g.role_codex("我"), g.role_special("我"), "疲惫", true, false);
+        on_codex_blood_overlay_rect(s, gx + pad, gy + pad, gw - pad * 2, gh - pad * 2,
+                                    "我", g.role_codex("我"), g.role_special("我"), "疲惫", true);
     }
     fill(s, 366, 34, 3, 206, RGB(62, 54, 40));
     oldname_art::draw_oldflag(s, 369, 40, 96, 64, g.now_);
@@ -769,7 +771,11 @@ void OnRender::draw_title(Game& g, Surface& s) {
     fill(s, 172, 92, 136, 1, RGB(150, 44, 36));
     fill(s, 200, 94, 80, 1, RGB(196, 160, 92));
 
+#ifdef _WIN32
+    static const char* items[ON_TITLE_COUNT] = {"开始游戏", "继续游戏", "读档", "章节", "结局", "设置", "说明", "退出"};
+#else
     static const char* items[ON_TITLE_COUNT] = {"开始游戏", "继续游戏", "读档", "章节", "结局", "设置", "说明"};
+#endif
     for (int i = 0; i < ON_TITLE_COUNT; ++i) {
         int y = ON_TITLE_Y + i * ON_TITLE_STEP;
         bool dis = (i == 1 && !g.has_continue_);
@@ -1665,7 +1671,7 @@ static const char* kHelpTitle[ON_HELP_PAGES] = {"内容提示与操作", "存档
 static const char* kHelpText[ON_HELP_PAGES] = {
     "内容提示\n\n本作含有自杀、暴力、政治迫害等虚构情节，可能引起不适。故事发生在完全架空的完美民主共和国，人物、机构、事件均为虚构。如感不适，请停止游玩。\n\n操作\n\nEnter、空格或鼠标左键推进；A 自动播放；按住 Ctrl 快进；Tab 或 L 回顾；Esc 打开菜单；F11 切换全屏；方向键选择，Enter 确定，数字键可直接选择选项。",
     "存档与章节\n\n手动存档 300 格，分 15 页，每次选择前自动存档一次，BE 触发后回到读档界面。章节可自由选择。直接进入的章节无法存档，可点亮结局。存档位于 %APPDATA%\\OldName\\save（不可写时退到程序目录 save），卸载不会删除。\n\n结局\n\n共 61 个结局，包括 10 个主要结局与 51 个分支结局。主菜单“结局”中已点亮显示标题，未解锁显示“未解锁”；统计跨存档保留。",
-    "制作与许可\n\n《旧名字》v0.2.25。Copyright (c) 2026-2027 te-cl。程序源码采用 GNU AGPL-3.0，许可全文见随包 LICENSE。剧本、立绘、背景与界面为原创；立绘与背景由 C++ 代码实时绘制。字体为系统宋体，音效由程序合成；配乐录音来源见 THIRD_PARTY.md，仅供内部试听。\n\n版本与反馈\n\n更新记录见 CHANGELOG.md。如遇存档或显示问题，可切换窗口模式或改读自动存档。",
+    "制作与许可\n\n《旧名字》v0.2.26。Copyright (c) 2026-2027 te-cl。程序源码采用 GNU AGPL-3.0，许可全文见随包 LICENSE。剧本、立绘、背景与界面为原创；立绘与背景由 C++ 代码实时绘制。字体为系统宋体，音效由程序合成；配乐录音来源见 THIRD_PARTY.md，仅供内部试听。\n\n版本与反馈\n\n更新记录见 CHANGELOG.md。如遇存档或显示问题，可切换窗口模式或改读自动存档。",
     "世界观\n\n完美民主共和国，旧称赤旌劳动者共和国。临镜市，铅字巷，铁炉街，蓝杉塔，恒光机电，微光智能，临镜七中。故事从二〇一七年六月的一次统选考开始。\n\n说明\n\n请不要局限于游戏。不妨稍稍关注现实。\n\n免责声明\n\n本故事纯属虚构，与现实中一切人物、团体、事件无关。如有雷同，纯属巧合。本作不代表作者或任何人及组织的政治立场等一切观点态度。"
 };
 

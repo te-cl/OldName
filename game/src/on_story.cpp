@@ -583,12 +583,12 @@ bool load_chars(const std::string& path, OnData& d) {
 bool on_load_all(const std::string& dir, OnData& d, std::string& err) {
     d = OnData();
     err.clear();
-    d.has_story = load_story(dir + "\\story.rt", d, err);
+    d.has_story = load_story(join_path(dir, "story.rt"), d, err);
     if (!d.has_story) return false;
     std::string perr;
-    d.has_puzzles = load_puzzles(dir + "\\puzzles.rt", d, perr);
+    d.has_puzzles = load_puzzles(join_path(dir, "puzzles.rt"), d, perr);
     if (!d.has_puzzles) err += perr + "; ";
-    d.has_endings = load_endings(dir + "\\endings.rt", d);
+    d.has_endings = load_endings(join_path(dir, "endings.rt"), d);
     if (!d.has_endings) {
         // 从 story.rt 里的 @ending / @be 段生成结局表
         for (int i = 0; i < (int)d.cmds.size(); ++i) {
@@ -602,8 +602,8 @@ bool on_load_all(const std::string& dir, OnData& d, std::string& err) {
             }
         }
     }
-    d.has_chars = load_chars(dir + "\\characters.rt", d);
-    std::string sfx = read_file((dir + "\\sfx.rt").c_str());
+    d.has_chars = load_chars(join_path(dir, "characters.rt"), d);
+    std::string sfx = read_file(join_path(dir, "sfx.rt").c_str());
     if (!sfx.empty()) {
         std::vector<std::string> lines = on_split(sfx, '\n');
         for (size_t i = 0; i < lines.size(); ++i) {
@@ -715,9 +715,9 @@ bool on_save_parse(const std::string& text, OnSave& s) {
 
 std::string on_save_path(const std::string& dir, int slot) {
     char buf[64];
-    if (slot < 0) return dir + "\\auto.sav";
-    sprintf(buf, "\\slot_%03d.sav", slot);
-    return dir + buf;
+    if (slot < 0) return join_path(dir, "auto.sav");
+    sprintf(buf, "slot_%03d.sav", slot);
+    return join_path(dir, buf);
 }
 
 // ===================== 自检 =====================
