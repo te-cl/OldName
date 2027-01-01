@@ -255,10 +255,18 @@ JNIEXPORT void JNICALL Java_com_oldname_vn_NativeBridge_nativeTouch(JNIEnv*, jcl
 
 JNIEXPORT void JNICALL Java_com_oldname_vn_NativeBridge_nativeDragStart(JNIEnv*, jclass, jint x, jint y) {
     if (!g_game) return;
-    (void)x;
+    if (x < 0) x = 0;
     if (y < 0) y = 0;
+    if (x >= VN_W) x = VN_W - 1;
     if (y >= VN_H) y = VN_H - 1;
+    // 按下先通知引擎（按住“快进”从这一刻开始），同时记录拖动起点。
+    g_game->press_at(x, y);
     g_game->drag_begin(y);
+}
+
+JNIEXPORT void JNICALL Java_com_oldname_vn_NativeBridge_nativeRelease(JNIEnv*, jclass) {
+    if (!g_game) return;
+    g_game->release_press();
 }
 
 JNIEXPORT void JNICALL Java_com_oldname_vn_NativeBridge_nativeDrag(JNIEnv*, jclass, jint x, jint y) {

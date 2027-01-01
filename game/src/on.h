@@ -119,6 +119,8 @@ bool on_codex_draw_rect(Surface& dst, int x, int y, int w, int h, const std::str
 void on_layout_build(Surface& s, const std::wstring& text, FontId font, int maxw, int maxlines,
                      OnTextLayout& out);
 
+// 重置画面切换动画状态（截图与自检用，避免首帧沿用上一张画面）。
+void on_render_reset_transition();
 // 命中测试（与 on_render.cpp 的布局共用常量）
 int on_hit_title(int x, int y);
 int on_hit_menu(int x, int y);
@@ -173,6 +175,8 @@ const int ON_TITLE_COUNT = 7;  // 触屏端没有独立退出项，标题页连�
 #endif
 const int ON_TITLE_Y = 100;
 const int ON_TITLE_STEP = 17;
+// 触屏端主菜单改为两列按钮，按顺序横向填充：每行 2 个，200×26。
+const int ON_TITLE_BX = 34, ON_TITLE_BY = 102, ON_TITLE_BW = 200, ON_TITLE_BH = 26, ON_TITLE_DX = 212, ON_TITLE_DY = 32;
 const int ON_MENU_COUNT = 8;
 const int ON_MENU_Y = 46;
 const int ON_MENU_STEP = 23;
@@ -204,6 +208,9 @@ public:
     void on_wheel(int delta);
     void on_drag(int x, int y);
     void drag_begin(int y);
+    // 触屏按下与抬起：按住“快进”期间连续跳行，松开即停。
+    void press_at(int x, int y);
+    void release_press();
     void tick(DWORD now);
     void render(Surface& s);
     bool quit() const { return quit_; }
@@ -347,6 +354,9 @@ private:
     DWORD title_err_start_ = 0;
     DWORD title_fx_t0_ = 0;
     DWORD title_next_fx_ = 0;
+    // 触屏快进按住状态；自动播放的到点时刻，0 表示尚未排期。
+    bool hold_skip_ = false;
+    DWORD auto_due_ = 0;
     int toast_until_;
     std::wstring toast_;
     bool has_saves_cache_;

@@ -20,6 +20,8 @@ public final class NativeBridge {
     public static synchronized native void nativeTouch(int x, int y);
     /** 按下时记录起点，供后续拖动换算位移。 */
     public static synchronized native void nativeDragStart(int x, int y);
+    /** 手指抬起或取消：结束按住快进。 */
+    public static synchronized native void nativeRelease();
     /** 拖动滚动，坐标为当前手指位置。 */
     public static synchronized native void nativeDrag(int x, int y);
     public static synchronized native int nativeBack();

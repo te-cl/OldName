@@ -1,6 +1,6 @@
 # 旧名字
 
-当前版本：0.2.27（内部测试版）。含AI生成内容。
+当前版本：0.2.28（内部测试版）。含AI生成内容。
 
 ## 关于本作
 
@@ -8,7 +8,7 @@
 
 ## 下载与安装
 
-请访问 [https://github.com/te-cl/OldName/releases/tag/v0.2.27](https://github.com/te-cl/OldName/releases/tag/v0.2.27) 按设备下载安装包。安装步骤、操作说明与常见问题见 [`内测说明.md`](内测说明.md)。首次运行如出现系统安全提示，按该说明处理。
+请访问 [https://github.com/te-cl/OldName/releases/tag/v0.2.28](https://github.com/te-cl/OldName/releases/tag/v0.2.28) 按设备下载安装包。安装步骤、操作说明与常见问题见 [`内测说明.md`](内测说明.md)。首次运行如出现系统安全提示，按该说明处理。
 
 ## 内容与玩法
 
@@ -33,7 +33,7 @@
 
 ## 运行 Windows 原生版
 
-请从 GitHub Releases 下载 `OldName-0.2.27-setup.exe` 或 `OldName-0.2.27-win32.zip` 运行。免安装包完整解压后双击 `OldName.exe` 或 `start.bat`，`data/` 必须与 `OldName.exe` 位于同一层目录，不可仅复制可执行文件。
+请从 GitHub Releases 下载 `OldName-0.2.28-setup.exe` 或 `OldName-0.2.28-win32.zip` 运行。免安装包完整解压后双击 `OldName.exe` 或 `start.bat`，`data/` 必须与 `OldName.exe` 位于同一层目录，不可仅复制可执行文件。
 
 存档默认写入 `%APPDATA%\OldName\save`，该目录不可写时回退至 `OldName.exe` 同目录的 `save/`。
 
@@ -43,18 +43,18 @@
 
 编译引擎前需先备好 `game/data/` 运行数据（仓库已收录 `story.rt` 等数据文件与 `music/` 下的 15 首配乐）。安装包使用 NSIS 脚本 `installer/OldName.nsi` 生成。
 
-## 0.2.27 内部测试版发布包
+## 0.2.28 内部测试版发布包
 
-GitHub Releases 的 [`v0.2.27`](https://github.com/te-cl/OldName/releases/tag/v0.2.27) 附带以下六个包（含两个无配乐版本，缺少 MP3 时自动静音降级）；安装说明见 [`内测说明.md`](内测说明.md)：
+GitHub Releases 的 [`v0.2.28`](https://github.com/te-cl/OldName/releases/tag/v0.2.28) 附带以下六个包（含两个无配乐版本，缺少 MP3 时自动静音降级）；安装说明见 [`内测说明.md`](内测说明.md)：
 
 | 文件 | 大小 | SHA256 |
 |---|---|---|
-| `OldName-0.2.27-setup.exe` | 103,438,424 字节 | `4f95774851f714d6ce996d299f424c20456fe0751a76c59acc83bfc2e1c7d6b8` |
-| `OldName-0.2.27-nomusic-setup.exe` | 876,440 字节 | `ffa184e9f727fe507f16aa25c8eb624e4693955fc19bd441984dc845da1d451a` |
-| `OldName-0.2.27-win32.zip` | 104,486,667 字节 | `96966fcbdb292e6fa1322eeb2decfc915c4b65b414a500fdd0ea67b188e93a74` |
-| `OldName-0.2.27-nomusic-win32.zip` | 1,249,357 字节 | `1459bbf08353baa90ccf8816f85372eeece2bff58dbb5844e90064bf9c51cff0` |
-| `OldName-0.2.27.apk` | 113,801,653 字节 | `ce9ed1b8fa145ddfcfa8208c6e90ed53826effdb39ac451cbfaff2cea2e9f127` |
-| `OldName-0.2.27-nomusic.apk` | 10,565,004 字节 | `5191d5382aa47c6b86080cc8ac7f89afdc03010d69eb390ec9d9c8a2886713b0` |
+| `OldName-0.2.28-setup.exe` | 103,435,800 字节 | `fd53c52329fde9eda404d2f6a9daebd32d59d3ed4792f6a457cf358534548c4b` |
+| `OldName-0.2.28-nomusic-setup.exe` | 876,984 字节 | `22c450e314b2daa4713946ec7c8afca54400704bd9a216829437cd9a146fd2f1` |
+| `OldName-0.2.28-win32.zip` | 104,487,641 字节 | `c63bb14a4ccdfe39e5df75e047067ba6f962f59cf44effb712d34099005d8619` |
+| `OldName-0.2.28-nomusic-win32.zip` | 1,250,331 字节 | `43f9a0ed7cce643f8cf1b8cc56380ae89d8ffe312cf5da1dbc411aab4e4c4fb3` |
+| `OldName-0.2.28.apk` | 113,813,941 字节 | `78156c98fbf4a67e9e544363974ba96b2bcb5737f970eeb722e45aa5bc9d3a4c` |
+| `OldName-0.2.28-nomusic.apk` | 10,573,196 字节 | `390251f156c36374eb3cff0976377f6b6ad7413573ed50cec280b37c361a1de1` |
 
 ## 许可
 

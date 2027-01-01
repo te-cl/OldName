@@ -119,6 +119,15 @@ public class MainActivity extends Activity {
             }
         }
 
+        private void releasePress() {
+            if (!mapped()) return;
+            try {
+                NativeBridge.nativeRelease();
+            } catch (Throwable t) {
+                android.util.Log.e("OldName", "nativeRelease failed", t);
+            }
+        }
+
         private void sendDrag(float x, float y) {
             if (!mapped()) return;
             try {
@@ -160,6 +169,7 @@ public class MainActivity extends Activity {
                     return true;
                 }
                 case MotionEvent.ACTION_UP: {
+                    releasePress();
                     if (!dragging) {
                         float dx = ev.getX() - downX;
                         float dy = ev.getY() - downY;
@@ -169,6 +179,7 @@ public class MainActivity extends Activity {
                     return true;
                 }
                 case MotionEvent.ACTION_CANCEL:
+                    releasePress();
                     dragging = false;
                     return true;
                 default:

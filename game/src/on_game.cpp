@@ -645,6 +645,8 @@ void Game::enter_title() {
     reading_mode_ = false;
     auto_mode_ = false;
     skip_mode_ = false;
+    hold_skip_ = false;
+    auto_due_ = 0;
     waiting_ = false;
     gunquote_ = false; gunquote_no_ = 0; gunquote_page_ = 0;
     confirm_slot_ = -1;
@@ -680,19 +682,30 @@ void Game::story_bar_action(int b) {
     switch (b) {
     case 0:
         auto_mode_ = !auto_mode_;
+        auto_due_ = 0;
         if (auto_mode_) { skip_mode_ = false; was_done_ = false; }
         toast(auto_mode_ ? W("自动播放：开") : W("自动播放：关"), 1000);
         break;
     case 1:
-        skip_mode_ = !skip_mode_;
-        if (skip_mode_) { auto_mode_ = false; skip_at_ = now_; type_start_ = now_ - 1000000; }
-        toast(skip_mode_ ? W("快进：开") : W("快进：关"), 1000);
+        // 快进是按住生效：按下走 press_at，抬起走 release_press，单击不切换。
         break;
     case 2: open_backlog(); break;
     case 3: open_more(); break;
     default: break;
     }
 }
+
+// 触屏按下：落在“快进”上就进入按住快进，其它按钮在抬起时按单击处理。
+void Game::press_at(int x, int y) {
+    if (screen_ != SCR_STORY && screen_ != SCR_CHOICE) return;
+    if (on_hit_story_bar(x, y) == 1) {
+        hold_skip_ = true;
+        skip_at_ = 0;
+        type_start_ = now_ - 1000000;
+    }
+}
+
+void Game::release_press() { hold_skip_ = false; }
 
 void Game::open_load(bool from_menu) {
     (void)from_menu;
@@ -768,7 +781,7 @@ void Game::activate_menu(int item) {
         else toast(W("当前状态不能手动存档。"));
         break;
     case 2: open_load(true); break;
-    case 3: auto_mode_ = !auto_mode_; if (auto_mode_) skip_mode_ = false; was_done_ = false; pop_screen(); break;
+    case 3: auto_mode_ = !auto_mode_; auto_due_ = 0; if (auto_mode_) skip_mode_ = false; was_done_ = false; pop_screen(); break;
     case 4: skip_mode_ = !skip_mode_; if (skip_mode_) auto_mode_ = false; skip_at_ = now_; pop_screen(); break;
     case 5: open_backlog(); break;
     case 6: open_settings(); break;
@@ -961,6 +974,7 @@ void Game::advance_story() {
         type_start_ = now_;
         was_done_ = false;
         auto_at_ = now_;
+        auto_due_ = 0;
         return;
     }
     ++pc_;
@@ -1078,6 +1092,7 @@ void Game::start_say(int idx) {
     waiting_ = false;
     was_done_ = false;
     auto_at_ = now_;
+    auto_due_ = 0;
     skip_at_ = now_;
     if (kind == "think") {
         start_think(wt);
@@ -1550,6 +1565,7 @@ void Game::tick(DWORD now) {
         ending_scroll_ += step;
         if (ending_scroll_ > ending_scroll_max_) ending_scroll_ = ending_scroll_max_;
     }
+    if (hold_skip_ && screen_ != SCR_STORY && screen_ != SCR_CHOICE) hold_skip_ = false;
     if (screen_ == SCR_TITLE) {
         if (title_next_fx_ == 0) {
             title_fx_t0_ = now;
@@ -1580,14 +1596,26 @@ void Game::tick(DWORD now) {
     }
     if (screen_ == SCR_STORY) {
         bool done = page_done();
-        if (done && !was_done_) { was_done_ = true; auto_at_ = now_; }
-        if (!done) was_done_ = false;
+        if (!done) {
+            was_done_ = false;
+            auto_due_ = 0;
+        } else if (!was_done_) {
+            was_done_ = true;
+            auto_at_ = now_;
+            auto_due_ = auto_mode_ ? now_ + (DWORD)auto_delay_ms() : 0;
+        }
         if (done) {
-            if (auto_mode_ && now_ - auto_at_ >= (DWORD)auto_delay_ms()) { advance_story(); return; }
-            if (skip_mode_ || ctrl_held_) {
-                if (now_ - skip_at_ >= 24) { skip_at_ = now_; advance_story(); return; }
+            if (auto_mode_) {
+                // 到点比较用有符号差值，时钟跨 32 位回绕也不会失效。
+                if (auto_due_ == 0) auto_due_ = now_ + (DWORD)auto_delay_ms();
+                if ((int)(now_ - auto_due_) >= 0) { auto_due_ = 0; advance_story(); return; }
+            } else {
+                auto_due_ = 0;
             }
-        } else if (skip_mode_ || ctrl_held_) {
+            if (skip_mode_ || ctrl_held_ || hold_skip_) {
+                if ((int)(now_ - skip_at_) >= 24) { skip_at_ = now_; advance_story(); return; }
+            }
+        } else if (skip_mode_ || ctrl_held_ || hold_skip_) {
             type_start_ = now_ - 1000000;
         }
     } else if (auto_mode_ && (screen_ == SCR_EPIGRAPH || screen_ == SCR_DISCLAIMER || screen_ == SCR_ENDING_CARD)) {
@@ -1728,7 +1756,7 @@ void Game::on_mouse(int vx, int vy, bool down, bool right) {
     case SCR_CONFIRM_TITLE: {
         int b = on_hit_quit_confirm(vx, vy);
         if (b == 1) go_title();
-        else if (b == 0) pop_screen();
+        else pop_screen();  // 取消或点框外都回到上一级
         break;
     }
     case SCR_PUZZLE: mouse_puzzle(vx, vy); break;
@@ -1781,6 +1809,7 @@ void Game::key_story(int vk) {
     if (vk == VK_RETURN || vk == VK_SPACE) { advance_story(); }
     else if (vk == 'A') {
         auto_mode_ = !auto_mode_;
+        auto_due_ = 0;
         if (auto_mode_) { skip_mode_ = false; was_done_ = false; }
         toast(auto_mode_ ? W("自动播放：开") : W("自动播放：关"), 1000);
     } else if (vk == 'L' || vk == VK_TAB) open_backlog();
@@ -2046,7 +2075,7 @@ void Game::mouse_menu(int x, int y) {
 }
 void Game::mouse_more(int x, int y) {
     int i = on_hit_more(x, y);
-    if (i < 0) return;
+    if (i < 0) { pop_screen(); return; }
     switch (i) {
     case 0:
         if (mode_ == MODE_STORY && !reading_mode_) { pop_screen(); open_save(); }
@@ -2123,7 +2152,8 @@ void Game::mouse_settings(int x, int y) {
     if (row < 0) return;
     settings_sel_ = row;
     if (row == SET_BACK) { pop_screen(); return; }
-    adjust_setting(row, x < 240 ? -1 : +1);
+    // 数值画在 x=320 两侧带三角箭头：点左半减、点右半加，两个方向都能调。
+    adjust_setting(row, x < 320 ? -1 : +1);
 }
 void Game::mouse_chapters(int x, int y) {
     if (on_hit_back(x, y) || (x >= 406 && x <= 406 + 54 && y >= 3 && y <= 22)) { pop_screen(); return; }
@@ -2244,6 +2274,7 @@ void Game::debug_apply_say(int idx) {
 
 void Game::debug_state(const std::string& state) {
     now_ = now_ms();
+    on_render_reset_transition();
     reading_mode_ = true;
     mode_ = MODE_STORY;
     vars_.clear();
@@ -2968,11 +2999,42 @@ void Game::autoplay_run(const std::string& mode, const std::string& outpath) {
         activate_menu(3);
         bool menu_on = auto_mode_ && screen_ == SCR_STORY;
         int m2 = pump(800);
-        bool ok = reached && bar_on && bar_off && m_off == 0 && menu_on && m1 >= 2 && m2 >= 2;
+        // 路径三：按住“快进”连续跳行，松开停住（需要触屏界面启用）
+        bool hold_ok = true, hold_stop_ok = true;
+        std::string hold_note = "skip (touch ui off)";
+#if ON_TOUCH_UI
+        {
+            // 先关掉自动，避免自动推进干扰“松开后应停住”的判断。
+            if (auto_mode_) story_bar_action(0);
+            bool at_choice = (screen_ == SCR_CHOICE);
+            if (at_choice) {
+                for (int i = 0; i < (int)choice_opts_.size(); ++i) if (choice_enabled_[i]) { choose_option(i); break; }
+            }
+            // 快进按钮位于 x 130..238、y 25..49
+            press_at(180, 37);
+            bool held = hold_skip_;
+            int m3 = pump(15);
+            release_press();
+            bool released = !hold_skip_;
+            // 松开后可能还挂着一次 @wait/@fade 的收尾，最多再放行一句；
+            // 若快进没停，40 个 tick 会连跳十几句。
+            int m_after = pump(40);
+            bool stopped = (m_after <= 1);
+            hold_ok = held && released && m3 >= 2 && !auto_mode_;
+            hold_stop_ok = stopped;
+            hold_note = std::string(held ? "PASS" : "FAIL") + " hold skip pressed moved=" + std::to_string(m3) +
+                        " released=" + std::to_string(released ? 1 : 0) + " after_release_moved=" + std::to_string(m_after);
+            // 单击快进按钮（不按住）不应切换开关
+            story_bar_action(1);
+            if (skip_mode_) hold_ok = false;
+        }
+#endif
+        bool ok = reached && bar_on && bar_off && m_off == 0 && menu_on && m1 >= 2 && m2 >= 2 && hold_ok && hold_stop_ok;
         trace += std::string(reached ? "PASS" : "FAIL") + " reach story before auto\n";
         trace += std::string(bar_on ? "PASS" : "FAIL") + " bar auto on (moved=" + std::to_string(m1) + ")\n";
         trace += std::string((bar_off && m_off == 0) ? "PASS" : "FAIL") + " bar auto off stopped (moved=" + std::to_string(m_off) + ")\n";
         trace += std::string(menu_on ? "PASS" : "FAIL") + " menu auto on (moved=" + std::to_string(m2) + ", screen=" + std::to_string(screen_) + " pc=" + std::to_string(pc_) + ")\n";
+        trace += hold_note + "\n";
         trace += std::string(ok ? "RESULT: PASS\n" : "RESULT: FAIL\n");
         finish_autoplay(mode, outpath, trace);
         return;

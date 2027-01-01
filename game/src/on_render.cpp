@@ -1,3 +1,4 @@
+#include <cstring>
 #include "on.h"
 #include "art_oldname.h"
 #include <cmath>
@@ -329,12 +330,25 @@ void on_layout_build(Surface& s, const std::wstring& text, FontId font, int maxw
 
 // ===================== 命中测试 =====================
 int on_hit_title(int x, int y) {
+#if ON_TOUCH_UI
+    // 两列按钮 200×26，按行优先编号：上排 0、1，下排 2、3。
+    int lx = x - ON_TITLE_BX, ly = y - ON_TITLE_BY;
+    if (lx < 0 || ly < 0) return -1;
+    int col = lx / ON_TITLE_DX;
+    if (col > 1 || (lx % ON_TITLE_DX) >= ON_TITLE_BW) return -1;
+    int row = ly / ON_TITLE_DY;
+    if ((ly % ON_TITLE_DY) >= ON_TITLE_BH) return -1;
+    int idx = row * 2 + col;
+    if (idx >= ON_TITLE_COUNT) return -1;
+    return idx;
+#else
     if (x < 140 || x > 340) return -1;
     for (int i = 0; i < ON_TITLE_COUNT; ++i) {
         int row = ON_TITLE_Y + i * ON_TITLE_STEP;
         if (y >= row - 2 && y <= row + 14) return i;
     }
     return -1;
+#endif
 }
 int on_hit_menu(int x, int y) {
     if (x < 148 || x > 332) return -1;
@@ -408,36 +422,51 @@ int on_hit_help_btn(int x, int y) {
     if (x >= 390 && x <= 390 + ON_HELP_BTN_W) return 2;
     return -1;
 }
-// 触屏剧情控制条只在非 Windows 端生效。四键等宽：自动、快进、回顾、更多。
-static const int ON_BAR_H = 18;
-static const int ON_BAR_BTN = 120;
+// 触屏剧情控制条只在非 Windows 端生效。按钮离顶部边缘留出 25px，
+// 避开系统状态栏下拉区；四个按钮各 108×24，间距 4：自动、快进、回顾、更多。
+static const int ON_BAR_BG_Y = 22, ON_BAR_BG_H = 30;
+static const int ON_BAR_BTN_X = 18, ON_BAR_BTN_Y = 25, ON_BAR_BTN_W = 108, ON_BAR_BTN_H = 24, ON_BAR_BTN_GAP = 4;
 int on_hit_story_bar(int x, int y) {
 #if ON_TOUCH_UI
-    if (y < 0 || y >= ON_BAR_H) return -1;
-    if (x < 0 || x >= ON_BAR_BTN * 4) return -1;
-    return x / ON_BAR_BTN;
+    if (y < ON_BAR_BTN_Y || y >= ON_BAR_BTN_Y + ON_BAR_BTN_H) return -1;
+    for (int i = 0; i < 4; ++i) {
+        int bx = ON_BAR_BTN_X + i * (ON_BAR_BTN_W + ON_BAR_BTN_GAP);
+        if (x >= bx && x < bx + ON_BAR_BTN_W) return i;
+    }
+    return -1;
 #else
     (void)x; (void)y;
     return -1;
 #endif
 }
-// “更多”面板：存档、读档、设置、章节、返回主菜单、继续游戏。
-static const int ON_MORE_X = 136, ON_MORE_W = 208, ON_MORE_Y = 42, ON_MORE_STEP = 24, ON_MORE_COUNT = 6;
+// “更多”面板：存档、读档、设置、章节、返回主菜单、继续游戏，按钮 252×30。
+static const int ON_MORE_X = 100, ON_MORE_W = 280, ON_MORE_Y = 18, ON_MORE_H = 234;
+static const int ON_MORE_BTN_X = 114, ON_MORE_BTN_W = 252, ON_MORE_BTN_H = 30, ON_MORE_FIRST = 48, ON_MORE_STEP = 34, ON_MORE_COUNT = 6;
 int on_hit_more(int x, int y) {
-    if (x < ON_MORE_X + 6 || x > ON_MORE_X + ON_MORE_W - 6) return -1;
+    if (x < ON_MORE_BTN_X - 4 || x > ON_MORE_BTN_X + ON_MORE_BTN_W + 4) return -1;
     for (int i = 0; i < ON_MORE_COUNT; ++i) {
-        int row = ON_MORE_Y + 24 + i * ON_MORE_STEP;
-        if (y >= row - 3 && y <= row + 18) return i;
+        int row = ON_MORE_FIRST + i * ON_MORE_STEP;
+        if (y >= row && y < row + ON_MORE_BTN_H) return i;
     }
     return -1;
 }
-// 返回主菜单确认框：取消在左、确认退出在右。
-static const int ON_QC_Y = 146, ON_QC_W = 88, ON_QC_H = 20;
+// 返回主菜单确认框：取消在左、确认退出在右，按钮 110×26。
+static const int ON_QC_Y = 148, ON_QC_W = 110, ON_QC_H = 26;
 int on_hit_quit_confirm(int x, int y) {
-    if (y < ON_QC_Y || y > ON_QC_Y + ON_QC_H) return -1;
-    if (x >= 140 && x <= 140 + ON_QC_W) return 0;
-    if (x >= 252 && x <= 252 + ON_QC_W) return 1;
+    if (y < ON_QC_Y || y >= ON_QC_Y + ON_QC_H) return -1;
+    if (x >= 116 && x < 116 + ON_QC_W) return 0;
+    if (x >= 254 && x < 254 + ON_QC_W) return 1;
     return -1;
+}
+// 画面切换动画状态：切换的那一帧把上一张成品画面存进 trans_prev，之后约 150ms 交叉淡入。
+static Surface g_trans_prev;
+static int g_trans_last_screen = -1;
+static DWORD g_trans_t0 = 0;
+static bool g_trans_on = false;
+void on_render_reset_transition() {
+    g_trans_on = false;
+    g_trans_last_screen = -1;
+    g_trans_t0 = 0;
 }
 
 // ===================== 渲染主体 =====================
@@ -485,6 +514,25 @@ void Game::render(Surface& s) { OnRender::draw(*this, s); }
 void OnRender::draw(Game& g, Surface& s) {
     Surface& f = g.frame_;
     if (!f.px) return;
+#if ON_TOUCH_UI
+    // 画面切换：重画之前 s 里还是上一帧成品，切屏时先存下来，稍后交叉淡入。
+    {
+        int cur = g.screen_;
+        if (cur != g_trans_last_screen) {
+            if (g_trans_last_screen != -1 && s.px) {
+                if (!g_trans_prev.px || g_trans_prev.w != VN_W || g_trans_prev.h != VN_H) g_trans_prev.create(VN_W, VN_H);
+                if (g_trans_prev.px) {
+                    memcpy(g_trans_prev.px, s.px, sizeof(DWORD) * (size_t)VN_W * (size_t)VN_H);
+                    g_trans_t0 = g.now_ ? g.now_ : 1;
+                    g_trans_on = true;
+                }
+            } else {
+                g_trans_on = false;
+            }
+            g_trans_last_screen = cur;
+        }
+    }
+#endif
     f.clear(RGB(0, 0, 0));
     switch (g.screen_) {
     case SCR_TITLE: draw_title(g, f); break;
@@ -552,6 +600,30 @@ void OnRender::draw(Game& g, Surface& s) {
             if (a > 0) fill_a(s, 0, 0, 480, 270, RGB(252, 246, 234), a);
         }
     }
+#if ON_TOUCH_UI
+    // 极简切屏动画：新画面约 150ms 交叉淡入，淡入结束即恢复逐帧直出。
+    if (g_trans_on) {
+        DWORD el = g.now_ - g_trans_t0;
+        const DWORD dur = 150;
+        if (el >= dur || !g_trans_prev.px || !s.px) {
+            g_trans_on = false;
+        } else {
+            int a = (int)((double)el * 256.0 / (double)dur);
+            if (a < 0) a = 0;
+            if (a > 255) a = 255;
+            if (a > 0) {
+                DWORD* dst = s.px;
+                const DWORD* src = g_trans_prev.px;
+                for (int i = 0; i < VN_W * VN_H; ++i) {
+                    DWORD c0 = src[i], c1 = dst[i];
+                    int r0 = (int)((c0 >> 16) & 0xFF), g0 = (int)((c0 >> 8) & 0xFF), b0 = (int)(c0 & 0xFF);
+                    int r1 = (int)((c1 >> 16) & 0xFF), g1 = (int)((c1 >> 8) & 0xFF), b1 = (int)(c1 & 0xFF);
+                    dst[i] = RGB(r0 + ((r1 - r0) * a >> 8), g0 + ((g1 - g0) * a >> 8), b0 + ((b1 - b0) * a >> 8));
+                }
+            }
+        }
+    }
+#endif
 }
 
 void OnRender::draw_toast(Game& g, Surface& s) {
@@ -566,17 +638,21 @@ void OnRender::draw_toast(Game& g, Surface& s) {
 
 void OnRender::draw_story_bar(Game& g, Surface& s) {
 #if ON_TOUCH_UI
-    fill_a(s, 0, 0, 480, ON_BAR_H, RGB(8, 9, 13), 222);
-    hline(s, 0, ON_BAR_H - 1, 480, RGB(96, 82, 58));
+    fill_a(s, 0, ON_BAR_BG_Y, 480, ON_BAR_BG_H, RGB(8, 9, 13), 206);
+    hline(s, 0, ON_BAR_BG_Y, 480, RGB(52, 46, 36));
+    hline(s, 0, ON_BAR_BG_Y + ON_BAR_BG_H - 1, 480, RGB(96, 82, 58));
     static const char* names[4] = {"自动", "快进", "回顾", "更多"};
     for (int i = 0; i < 4; ++i) {
-        int x = i * ON_BAR_BTN;
-        bool on = (i == 0 && g.auto_mode_) || (i == 1 && g.skip_mode_);
-        if (on) fill(s, x + 1, 1, ON_BAR_BTN - 2, ON_BAR_H - 3, RGB(116, 44, 32));
-        if (i > 0) vline(s, x, 3, ON_BAR_H - 6, RGB(66, 58, 46));
+        int x = ON_BAR_BTN_X + i * (ON_BAR_BTN_W + ON_BAR_BTN_GAP);
+        int y = ON_BAR_BTN_Y;
+        bool on = (i == 0 && g.auto_mode_) || (i == 1 && (g.skip_mode_ || g.hold_skip_));
+        fill(s, x, y, ON_BAR_BTN_W, ON_BAR_BTN_H, on ? RGB(116, 44, 32) : RGB(20, 22, 29));
+        frame(s, x, y, ON_BAR_BTN_W, ON_BAR_BTN_H, on ? RGB(214, 150, 96) : RGB(96, 84, 62));
+        if (on) fill(s, x, y, 3, ON_BAR_BTN_H, RGB(236, 196, 120));
         std::string label = names[i];
-        if (on) label += " 开";
-        text_center(s, x + ON_BAR_BTN / 2, 3, label, on ? RGB(255, 230, 176) : RGB(226, 216, 196), FONT_SMALL, true);
+        if (i == 0 && g.auto_mode_) label += " 开";
+        text_center(s, x + ON_BAR_BTN_W / 2, y + (ON_BAR_BTN_H - 12) / 2, label,
+                    on ? RGB(255, 232, 178) : RGB(226, 216, 196), FONT_SMALL, true);
     }
 #else
     (void)g; (void)s;
@@ -584,35 +660,39 @@ void OnRender::draw_story_bar(Game& g, Surface& s) {
 }
 
 void OnRender::draw_more(Game& g, Surface& s) {
-    int bx = ON_MORE_X, by = ON_MORE_Y, bw = ON_MORE_W, bh = 170;
+    int bx = ON_MORE_X, by = ON_MORE_Y, bw = ON_MORE_W, bh = ON_MORE_H;
     fill_a(s, bx, by, bw, bh, RGB(12, 13, 19), 244);
     frame(s, bx, by, bw, bh, RGB(130, 108, 74));
     frame(s, bx + 1, by + 1, bw - 2, bh - 2, RGB(58, 48, 36));
     fill(s, bx, by, bw, 2, RGB(190, 154, 92));
-    text_center(s, 240, by + 7, "更多", RGB(230, 196, 132), FONT_SMALL, true);
+    text_center(s, 240, by + 8, "更多", RGB(230, 196, 132), FONT_SMALL, true);
     static const char* items[ON_MORE_COUNT] = {"存档", "读档", "设置", "章节", "返回主菜单", "继续游戏"};
     bool can_save = (g.mode_ == MODE_STORY && !g.reading_mode_);
     for (int i = 0; i < ON_MORE_COUNT; ++i) {
-        int y = ON_MORE_Y + 24 + i * ON_MORE_STEP;
-        if (i == 4) hline(s, bx + 22, y - 5, bw - 44, RGB(70, 58, 44));
-        DWORD col = (i == 4) ? RGB(238, 142, 122) : ((i == 0 && !can_save) ? RGB(96, 92, 86) : RGB(232, 224, 206));
+        int y = ON_MORE_FIRST + i * ON_MORE_STEP;
+        bool dis = (i == 0 && !can_save);
+        bool danger = (i == 4);
+        fill(s, ON_MORE_BTN_X, y, ON_MORE_BTN_W, ON_MORE_BTN_H, danger ? RGB(38, 20, 18) : RGB(22, 24, 31));
+        frame(s, ON_MORE_BTN_X, y, ON_MORE_BTN_W, ON_MORE_BTN_H, danger ? RGB(150, 78, 64) : RGB(86, 74, 54));
+        if (danger) fill(s, ON_MORE_BTN_X, y, 3, ON_MORE_BTN_H, RGB(214, 96, 80));
+        DWORD col = danger ? RGB(244, 158, 136) : (dis ? RGB(98, 94, 88) : RGB(236, 228, 210));
         std::wstring it = u8_to_w(items[i]);
         int w = art::text_width(s, it, FONT_SMALL);
-        art::draw_text(s, 240 - w / 2, y, it, col, FONT_SMALL, true);
+        art::draw_text(s, 240 - w / 2, y + (ON_MORE_BTN_H - 12) / 2, it, col, FONT_SMALL, true);
     }
 }
 
 void OnRender::draw_quit_confirm(Game& g, Surface& s) {
     (void)g;
     fill_a(s, 0, 0, 480, 270, RGB(0, 0, 0), 150);
-    int bx = 112, by = 88, bw = 256, bh = 96;
+    int bx = 96, by = 84, bw = 288, bh = 112;
     fill_a(s, bx, by, bw, bh, RGB(14, 15, 21), 248);
     frame(s, bx, by, bw, bh, RGB(200, 158, 96));
     fill(s, bx, by, bw, 2, RGB(214, 120, 96));
-    text_center(s, 240, by + 12, "返回主菜单？", RGB(246, 230, 198), FONT_SMALL, true);
-    text_center(s, 240, by + 32, "当前未保存的进度将丢失。", RGB(186, 176, 156), FONT_TINY, false);
-    touch_btn(s, 140, ON_QC_Y, ON_QC_W, ON_QC_H, "取消");
-    touch_btn(s, 252, ON_QC_Y, ON_QC_W, ON_QC_H, "确认退出");
+    text_center(s, 240, by + 14, "返回主菜单？", RGB(246, 230, 198), FONT_SMALL, true);
+    text_center(s, 240, by + 38, "当前未保存的进度将丢失。", RGB(186, 176, 156), FONT_TINY, false);
+    touch_btn(s, 116, ON_QC_Y, ON_QC_W, ON_QC_H, "取消");
+    touch_btn(s, 254, ON_QC_Y, ON_QC_W, ON_QC_H, "确认退出");
 }
 
 // 主菜单下方地面：白色瓷砖地面，覆盖不规则血迹。用密度场合成血泊、墙根积血、
@@ -994,6 +1074,23 @@ void OnRender::draw_title(Game& g, Surface& s) {
 #else
     static const char* items[ON_TITLE_COUNT] = {"开始游戏", "继续游戏", "读档", "章节", "结局", "设置", "说明"};
 #endif
+#if ON_TOUCH_UI
+    // 触屏端：两列按钮，横向按顺序填充，字号不变。
+    for (int i = 0; i < ON_TITLE_COUNT; ++i) {
+        int cx = i % 2, rw = i / 2;
+        int bx = ON_TITLE_BX + cx * ON_TITLE_DX, by = ON_TITLE_BY + rw * ON_TITLE_DY;
+        bool dis = (i == 1 && !g.has_continue_);
+        bool sel = (g.title_sel_ == i);
+        bool on = sel && !dis;
+        fill_a(s, bx, by, ON_TITLE_BW, ON_TITLE_BH, on ? RGB(52, 38, 22) : RGB(10, 12, 18), on ? 238 : 186);
+        frame(s, bx, by, ON_TITLE_BW, ON_TITLE_BH, on ? RGB(206, 164, 94) : RGB(70, 60, 46));
+        if (on) fill(s, bx, by, 3, ON_TITLE_BH, RGB(228, 186, 110));
+        DWORD col = dis ? RGB(84, 82, 78) : (on ? RGB(255, 226, 168) : RGB(206, 197, 178));
+        std::wstring it = u8_to_w(items[i]);
+        int w = art::text_width(s, it, FONT_SMALL);
+        art::draw_text(s, bx + (ON_TITLE_BW - w) / 2, by + (ON_TITLE_BH - 12) / 2, it, col, FONT_SMALL, true);
+    }
+#else
     for (int i = 0; i < ON_TITLE_COUNT; ++i) {
         int y = ON_TITLE_Y + i * ON_TITLE_STEP;
         bool dis = (i == 1 && !g.has_continue_);
@@ -1009,6 +1106,7 @@ void OnRender::draw_title(Game& g, Surface& s) {
         }
         art::draw_text(s, x, y, it, col, FONT_SMALL, true);
     }
+#endif
 }
 
 void OnRender::draw_disclaimer(Game& g, Surface& s) {
@@ -1172,7 +1270,7 @@ void OnRender::draw_upper(Game& g, Surface& s) {
     int n = lay.page_count[p];
     int x = 8, y = 4, w = 464;
 #if ON_TOUCH_UI
-    y = 22;  // 顶部有触屏控制条
+    y = 56;  // 顶部触屏控制条与状态栏安全距离占位
 #endif
     int h = n * 14 + 14;
     fill_a(s, x, y, w, h, RGB(7, 14, 24), 210);
@@ -1892,7 +1990,7 @@ static const char* kHelpTitle[ON_HELP_PAGES] = {"内容提示与操作", "存档
 static const char* kHelpText[ON_HELP_PAGES] = {
     "内容提示\n\n本作含有自杀、暴力、政治迫害等虚构情节，可能引起不适。故事发生在完全架空的完美民主共和国，人物、机构、事件均为虚构。如感不适，请停止游玩。\n\n操作\n\nEnter、空格或鼠标左键推进；A 自动播放；按住 Ctrl 快进；Tab 或 L 回顾；Esc 打开菜单；F11 切换全屏；方向键选择，Enter 确定，数字键可直接选择选项。",
     "存档与章节\n\n手动存档 300 格，分 15 页，每次选择前自动存档一次，BE 触发后回到读档界面。章节可自由选择。直接进入的章节无法存档，可点亮结局。存档位于 %APPDATA%\\OldName\\save（不可写时退到程序目录 save），卸载不会删除。\n\n结局\n\n共 61 个结局，包括 10 个主要结局与 51 个分支结局。主菜单“结局”中已点亮显示标题，未解锁显示“未解锁”；统计跨存档保留。",
-    "制作与许可\n\n《旧名字》v0.2.27。Copyright (c) 2026-2027 te-cl。程序源码采用 GNU AGPL-3.0，许可全文见随包 LICENSE。剧本、立绘、背景与界面为原创；立绘与背景由 C++ 代码实时绘制。字体为系统宋体，音效由程序合成；配乐录音来源见 THIRD_PARTY.md，仅供内部试听。\n\n版本与反馈\n\n更新记录见 CHANGELOG.md。如遇存档或显示问题，可切换窗口模式或改读自动存档。",
+    "制作与许可\n\n《旧名字》v0.2.28。Copyright (c) 2026-2027 te-cl。程序源码采用 GNU AGPL-3.0，许可全文见随包 LICENSE。剧本、立绘、背景与界面为原创；立绘与背景由 C++ 代码实时绘制。字体为系统宋体，音效由程序合成；配乐录音来源见 THIRD_PARTY.md，仅供内部试听。\n\n版本与反馈\n\n更新记录见 CHANGELOG.md。如遇存档或显示问题，可切换窗口模式或改读自动存档。",
     "世界观\n\n完美民主共和国，旧称赤旌劳动者共和国。临镜市，铅字巷，铁炉街，蓝杉塔，恒光机电，微光智能，临镜七中。故事从二〇一七年六月的一次统选考开始。\n\n说明\n\n请不要局限于游戏。不妨稍稍关注现实。\n\n免责声明\n\n本故事纯属虚构，与现实中一切人物、团体、事件无关。如有雷同，纯属巧合。本作不代表作者或任何人及组织的政治立场等一切观点态度。"
 };
 
