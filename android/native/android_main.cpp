@@ -190,11 +190,14 @@ void on_android_sfx_play(const short* pcm, int samples, int rate, int vol) {
     if (!g_audio_cls) env->DeleteLocalRef(cls);
 }
 
+extern "C" void on_update_android_bind(JNIEnv* env, JavaVM* vm);
+
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
     (void)reserved;
     g_vm = vm;
     JNIEnv* env = NULL;
     if (vm->GetEnv((void**)&env, JNI_VERSION_1_6) == JNI_OK && env) {
+        on_update_android_bind(env, vm);
         jclass local = env->FindClass("com/oldname/vn/NativeAudio");
         if (local) {
             g_audio_cls = (jclass)env->NewGlobalRef(local);

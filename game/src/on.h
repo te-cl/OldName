@@ -152,12 +152,18 @@ enum OnScreen {
     SCR_ENDING_CARD, SCR_MENU, SCR_SAVE, SCR_LOAD, SCR_SETTINGS, SCR_ENDINGS, SCR_HELP,
     SCR_CHAPTERS, SCR_ENDING_RESULT, SCR_BACKLOG, SCR_ERROR, SCR_MORE, SCR_CONFIRM_TITLE, SCR_UPDATE
 };
+// 更新功能（检查更新与下载安装包）在 Windows 与 Android 上提供。
+#if defined(_WIN32) || defined(__ANDROID__)
+#define ON_HAS_UPDATE 1
+#else
+#define ON_HAS_UPDATE 0
+#endif
 enum OnMode { MODE_STORY = 0, MODE_BE = 1, MODE_MAIN = 2 };
 enum OnSubScreen { SUB_NONE = 0, SUB_SAVE, SUB_LOAD, SUB_SETTINGS, SUB_BACKLOG };
 enum OnSettingsItem {
     SET_FULLSCREEN = 0, SET_TEXTSPEED, SET_AUTOSPEED, SET_MUSIC, SET_SFX, SET_SHAKE, SET_FLASH,
-#ifdef _WIN32
-    SET_CHECKUPDATE, SET_AUTOUPDATE,
+#if ON_HAS_UPDATE
+    SET_CHECKUPDATE,
 #endif
     SET_BACK
 };
@@ -194,7 +200,7 @@ const int ON_SETTINGS_STEP = 21;  // Windows 设置页多两项更新设置
 const int ON_SETTINGS_STEP = 24;
 #endif
 // 当前版本号，更新检查与帮助页共用。
-const char* const ON_VERSION = "0.2.31";
+const char* const ON_VERSION = "0.2.32";
 const int ON_HELP_PAGES = 4;
 const int ON_GRID_X = 16;
 const int ON_GRID_Y = 56;
@@ -375,7 +381,7 @@ private:
     bool upd_auto_pending_ = false;   // 自动检查进行中
     bool upd_title_hint_ = false;     // 主菜单提示发现新版本
     int upd_state_ = 0;               // 0 空闲 1 检查中 2 已是最新 3 有新版本 4 检查失败 5 下载中 6 下载完成 7 下载失败
-    std::string upd_tag_, upd_url_, upd_asset_name_, upd_asset_url_, upd_msg_, upd_path_;
+    std::string upd_tag_, upd_url_, upd_asset_name_, upd_asset_url_, upd_asset_sha256_, upd_msg_, upd_path_;
     long long upd_size_ = 0, upd_got_ = 0;
     int toast_until_;
     std::wstring toast_;

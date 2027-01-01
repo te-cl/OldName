@@ -14,6 +14,7 @@ add_library(oldname SHARED
     ${ENGINE_DIR}/on_codex.cpp
     ${ENGINE_DIR}/on_game.cpp
     ${ENGINE_DIR}/on_render.cpp
+    ${ENGINE_DIR}/on_update_android.cpp
     ${ENGINE_DIR}/art_oldname.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/on_font_android.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/android_main.cpp

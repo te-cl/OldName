@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstring>
 #include <string>
+#include <shellapi.h>
 
 #ifndef WINAPI
 #define WINAPI __stdcall
@@ -61,12 +62,15 @@ struct CheckState {
     unsigned generation;
 };
 static CheckState g_check = {0};
+static std::string g_best_note;      // 全部来源都失败时展示其中一条原因
+static volatile LONG g_attempts_left = 0;
 
 struct DownState {
     volatile LONG state;  // 0 空闲，1 进行中，2 完成，3 失败
     long long got;
     long long total;
     std::string err;
+    std::string expect_sha;  // 期望的 SHA256，空表示缺少校验值
     unsigned generation;
 };
 static DownState g_down = {0};
@@ -120,6 +124,93 @@ int compare_version(const std::string& a, const std::string& b) {
         if (x[i] != y[i]) return x[i] > y[i] ? 1 : -1;
     }
     return 0;
+}
+
+// ===================== SHA-256 =====================
+// 安装包下载完成后按 latest.json 里的校验值核对，避免镜像缓存旧包或传输损坏。
+struct Sha256 {
+    unsigned int s[8];
+    unsigned long long len;
+    unsigned char buf[64];
+    size_t n;
+    Sha256() {
+        s[0] = 0x6a09e667u; s[1] = 0xbb67ae85u; s[2] = 0x3c6ef372u; s[3] = 0xa54ff53au;
+        s[4] = 0x510e527fu; s[5] = 0x9b05688cu; s[6] = 0x1f83d9abu; s[7] = 0x5be0cd19u;
+        len = 0; n = 0;
+    }
+    static unsigned int ror(unsigned int x, int k) { return (x >> k) | (x << (32 - k)); }
+    void transform(const unsigned char* p) {
+        static const unsigned int K[64] = {
+            0x428a2f98u,0x71374491u,0xb5c0fbcfu,0xe9b5dba5u,0x3956c25bu,0x59f111f1u,0x923f82a4u,0xab1c5ed5u,
+            0xd807aa98u,0x12835b01u,0x243185beu,0x550c7dc3u,0x72be5d74u,0x80deb1feu,0x9bdc06a7u,0xc19bf174u,
+            0xe49b69c1u,0xefbe4786u,0x0fc19dc6u,0x240ca1ccu,0x2de92c6fu,0x4a7484aau,0x5cb0a9dcu,0x76f988dau,
+            0x983e5152u,0xa831c66du,0xb00327c8u,0xbf597fc7u,0xc6e00bf3u,0xd5a79147u,0x06ca6351u,0x14292967u,
+            0x27b70a85u,0x2e1b2138u,0x4d2c6dfcu,0x53380d13u,0x650a7354u,0x766a0abbu,0x81c2c92eu,0x92722c85u,
+            0xa2bfe8a1u,0xa81a664bu,0xc24b8b70u,0xc76c51a3u,0xd192e819u,0xd6990624u,0xf40e3585u,0x106aa070u,
+            0x19a4c116u,0x1e376c08u,0x2748774cu,0x34b0bcb5u,0x391c0cb3u,0x4ed8aa4au,0x5b9cca4fu,0x682e6ff3u,
+            0x748f82eeu,0x78a5636fu,0x84c87814u,0x8cc70208u,0x90befffau,0xa4506cebu,0xbef9a3f7u,0xc67178f2u
+        };
+        unsigned int w[64];
+        for (int i = 0; i < 16; ++i) {
+            w[i] = ((unsigned int)p[i * 4] << 24) | ((unsigned int)p[i * 4 + 1] << 16) |
+                   ((unsigned int)p[i * 4 + 2] << 8) | (unsigned int)p[i * 4 + 3];
+        }
+        for (int i = 16; i < 64; ++i) {
+            unsigned int s0 = ror(w[i - 15], 7) ^ ror(w[i - 15], 18) ^ (w[i - 15] >> 3);
+            unsigned int s1 = ror(w[i - 2], 17) ^ ror(w[i - 2], 19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+        }
+        unsigned int a = s[0], b = s[1], c = s[2], d = s[3], e = s[4], f = s[5], g = s[6], h = s[7];
+        for (int i = 0; i < 64; ++i) {
+            unsigned int S1 = ror(e, 6) ^ ror(e, 11) ^ ror(e, 25);
+            unsigned int ch = (e & f) ^ (~e & g);
+            unsigned int t1 = h + S1 + ch + K[i] + w[i];
+            unsigned int S0 = ror(a, 2) ^ ror(a, 13) ^ ror(a, 22);
+            unsigned int maj = (a & b) ^ (a & c) ^ (b & c);
+            unsigned int t2 = S0 + maj;
+            h = g; g = f; f = e; e = d + t1;
+            d = c; c = b; b = a; a = t1 + t2;
+        }
+        s[0] += a; s[1] += b; s[2] += c; s[3] += d; s[4] += e; s[5] += f; s[6] += g; s[7] += h;
+    }
+    void update(const unsigned char* p, size_t l) {
+        len += (unsigned long long)l * 8;
+        while (l > 0) {
+            size_t take = 64 - n;
+            if (take > l) take = l;
+            memcpy(buf + n, p, take);
+            n += take; p += take; l -= take;
+            if (n == 64) { transform(buf); n = 0; }
+        }
+    }
+    std::string hex() {
+        unsigned long long bits = len;
+        unsigned char pad = 0x80;
+        update(&pad, 1);
+        unsigned char zero = 0;
+        while (n != 56) update(&zero, 1);
+        unsigned char lb[8];
+        for (int i = 0; i < 8; ++i) lb[i] = (unsigned char)((bits >> (56 - i * 8)) & 0xFF);
+        len -= 64;  // 补位时追加的 0x80 与零字节不计入消息长度
+        update(lb, 8);
+        static const char* hx = "0123456789abcdef";
+        std::string out;
+        for (int i = 0; i < 8; ++i) {
+            for (int k = 7; k >= 0; --k) out += hx[(s[i] >> (k * 4)) & 0xF];
+        }
+        return out;
+    }
+};
+
+std::string file_sha256(const std::string& path) {
+    FILE* f = fopen(path.c_str(), "rb");
+    if (!f) return std::string();
+    Sha256 ctx;
+    unsigned char buf[65536];
+    size_t n;
+    while ((n = fread(buf, 1, sizeof(buf), f)) > 0) ctx.update(buf, n);
+    fclose(f);
+    return ctx.hex();
 }
 
 // ===================== JSON 取值 =====================
@@ -284,6 +375,32 @@ bool parse_release_atom(const std::string& xml, Result& out) {
     return false;
 }
 
+// 解析仓库根目录随版本更新的 latest.json。CDN 镜像（raw / jsDelivr）都读这个文件，
+// 字段少、解析简单，也不受 GitHub REST 接口每小时 60 次的限流影响。
+bool parse_latest_json(const std::string& json, Result& out) {
+    out = Result();
+    size_t pos = 0;
+    if (!json_after(json, 0, "tag", pos, out.tag) || out.tag.empty()) { out.note = "更新信息缺少版本号"; return false; }
+    std::string hu;
+    if (json_after(json, 0, "html_url", pos, hu) && !hu.empty()) out.html_url = hu;
+    else out.html_url = "https://github.com/te-cl/OldName/releases/tag/" + out.tag;
+    std::string url;
+    if (json_after(json, 0, "windows_setup", pos, url) && !url.empty()) {
+        out.asset_url = url;
+        size_t sl = url.rfind('/');
+        out.asset_name = (sl == std::string::npos) ? url : url.substr(sl + 1);
+        std::string sha;
+        if (json_after(json, 0, "windows_setup_sha256", pos, sha)) out.asset_sha256 = sha;
+        return true;
+    }
+    std::string ver = out.tag;
+    if (!ver.empty() && (ver[0] == 'v' || ver[0] == 'V')) ver = ver.substr(1);
+    if (ver.empty()) { out.note = "更新信息缺少安装包地址"; return false; }
+    out.asset_name = "OldName-" + ver + "-setup.exe";
+    out.asset_url = "https://github.com/te-cl/OldName/releases/download/" + out.tag + "/" + out.asset_name;
+    return true;
+}
+
 // ===================== HTTP 读取 =====================
 static std::string temp_dir() {
     char buf[MAX_PATH + 4];
@@ -306,8 +423,11 @@ static bool read_whole_file(const std::string& path, std::string& out) {
 }
 
 // curl.exe 兜底：Win7 的 WinINet 默认不启用 TLS 1.2，Win10 1803 起自带 curl，用它抢救一手。
-static bool curl_get(const std::string& url, const std::string& out_file, std::string& err) {
-    std::string cmdline = "curl.exe -L -s -S --max-time 25 -A \"OldName-Updater\" -o \"" + out_file + "\" \"" + url + "\"";
+static bool curl_get(const std::string& url, const std::string& out_file, std::string& err,
+                     int connect_timeout = 10, int max_time = 25) {
+    char opt[80];
+    sprintf(opt, "--connect-timeout %d --max-time %d", connect_timeout, max_time);
+    std::string cmdline = std::string("curl.exe -L -s -S ") + opt + " -A \"OldName-Updater\" -o \"" + out_file + "\" \"" + url + "\"";
     std::string mutable_cmd(cmdline);
     STARTUPINFOA si;
     PROCESS_INFORMATION pi;
@@ -318,7 +438,7 @@ static bool curl_get(const std::string& url, const std::string& out_file, std::s
         err = "curl 不可用";
         return false;
     }
-    DWORD wr = WaitForSingleObject(pi.hProcess, 30000);
+    DWORD wr = WaitForSingleObject(pi.hProcess, (DWORD)(max_time + 3) * 1000);
     if (wr != WAIT_OBJECT_0) {
         TerminateProcess(pi.hProcess, 1);
         CloseHandle(pi.hThread);
@@ -337,12 +457,12 @@ static bool curl_get(const std::string& url, const std::string& out_file, std::s
     return true;
 }
 
-static bool http_get_small(const std::string& url, std::string& body, std::string& err) {
+static bool http_get_small(const std::string& url, std::string& body, std::string& err, DWORD timeout_ms = 5000) {
     body.clear();
     if (load_inet()) {
         HINET h = g_inet.open("OldName-Updater", 0, NULL, NULL, 0);
         if (h) {
-            DWORD to = 5000;
+            DWORD to = timeout_ms;
             g_inet.set_option(h, 2, &to, sizeof(to));  // INTERNET_OPTION_CONNECT_TIMEOUT
             g_inet.set_option(h, 5, &to, sizeof(to));  // INTERNET_OPTION_SEND_TIMEOUT
             g_inet.set_option(h, 6, &to, sizeof(to));  // INTERNET_OPTION_RECEIVE_TIMEOUT
@@ -388,62 +508,117 @@ static bool http_get_small(const std::string& url, std::string& body, std::strin
     return false;
 }
 
-static DWORD WINAPI check_thread(LPVOID) {
+// 单个来源：先试系统自带的 curl.exe（超时短、TLS 新、走系统代理），
+// 没有 curl 的老系统再用 WinINet；失败快速返回，不阻塞其余来源。
+static bool fetch_quick(const std::string& url, std::string& body, std::string& err) {
+    body.clear();
+    std::string tmp = temp_dir() + "\\oldname_upd_" + std::to_string((int)GetCurrentThreadId()) + ".tmp";
+    DeleteFileA(tmp.c_str());
+    std::string cerr;
+    bool curl_ran = curl_get(url, tmp, cerr, 4, 8);
+    if (curl_ran) {
+        std::string b;
+        bool ok = read_whole_file(tmp, b) && !b.empty();
+        DeleteFileA(tmp.c_str());
+        if (ok) { body = b; return true; }
+        err = "返回内容为空";
+        return false;
+    }
+    DeleteFileA(tmp.c_str());
+    if (cerr != "curl 不可用") { err = cerr; return false; }
+    return http_get_small(url, body, err, 4000);
+}
+
+struct CheckJob { std::string url; int kind; std::string current; };  // kind 0 latest.json 1 REST 2 atom
+
+static DWORD WINAPI check_attempt(LPVOID param) {
+    CheckJob* job = (CheckJob*)param;
     Result r;
     std::string body, err;
-    bool ok = false;
-    if (http_get_small("https://github.com/te-cl/OldName/releases.atom", body, err)) {
-        ok = parse_release_atom(body, r);
+    bool ok = fetch_quick(job->url, body, err);
+    if (ok) {
+        if (job->kind == 0) ok = parse_latest_json(body, r);
+        else if (job->kind == 1) ok = parse_latest_release(body, r);
+        else ok = parse_release_atom(body, r);
     }
-    if (!ok) {
-        // 兜底走 REST 接口；限流时 403 正文里有 rate limit 字样，指明原因而不是报“未找到版本号”。
-        Result r2;
-        std::string body2, err2;
-        bool ok2 = false;
-        if (http_get_small("https://api.github.com/repos/te-cl/OldName/releases?per_page=5", body2, err2)) {
-            if (body2.find("rate limit") != std::string::npos) {
-                r2.note = "GitHub 接口限流，请稍后再试";
-            } else {
-                ok2 = parse_latest_release(body2, r2);
+    // CDN 可能缓存旧版本文件：比当前版本还旧的应答丢弃，等其它来源
+    if (ok && !job->current.empty() && compare_version(r.tag, job->current) < 0) {
+        ok = false;
+        r = Result();
+        r.note = "镜像返回的是旧版本";
+    }
+    // REST 与 atom 不带校验值，补拉一次 latest.json 取同一版本的 SHA256；拿不到就不允许下载。
+    if (ok && r.asset_sha256.empty() && job->kind != 0) {
+        std::string jb, je;
+        if (fetch_quick("https://raw.githubusercontent.com/te-cl/OldName/main/latest.json", jb, je) ||
+            fetch_quick("https://cdn.jsdelivr.net/gh/te-cl/OldName@main/latest.json", jb, je)) {
+            Result lj;
+            if (parse_latest_json(jb, lj) && lj.tag == r.tag) {
+                r.asset_sha256 = lj.asset_sha256;
+                if (r.asset_url.empty()) { r.asset_url = lj.asset_url; r.asset_name = lj.asset_name; }
             }
-        } else if (r2.note.empty()) {
-            r2.note = err2;
-        }
-        if (ok2) {
-            r = r2;
-            ok = true;
-        } else {
-            std::string n = r2.note.empty() ? r.note : r2.note;
-            if (n.empty()) n = err.empty() ? (err2.empty() ? "网络不可用" : err2) : err;
-            r = Result();
-            r.note = n;
         }
     }
+    if (!ok && r.note.empty()) r.note = err.empty() ? "网络不可用" : err;
+
     lock();
-    g_check.result = r;
+    if (ok) {
+        if (g_check.state == 1) {
+            g_check.result = r;
+            InterlockedExchange(&g_check.state, 2);
+        }
+    } else if (g_best_note.empty()) {
+        g_best_note = r.note;
+    }
+    LONG left = InterlockedDecrement(&g_attempts_left);
+    if (left == 0 && g_check.state == 1) {
+        g_check.result = Result();
+        g_check.result.note = g_best_note.empty() ? "网络不可用" : g_best_note;
+        InterlockedExchange(&g_check.state, 3);
+    }
     unlock();
-    InterlockedExchange(&g_check.state, ok ? 2 : 3);
+    delete job;
     return 0;
 }
 
-bool check_async() {
+bool check_async(const std::string& current_version) {
     if (!g_cs_ready) init();
-    if (InterlockedCompareExchange(&g_check.state, 1, 0) != 0) {
-        // 已有任务；若上一轮已结束则重新开跑
-        LONG s = g_check.state;
-        if (s == 1) return false;
-        InterlockedExchange(&g_check.state, 1);
-    }
-    HANDLE th = CreateThread(NULL, 0, check_thread, NULL, 0, NULL);
-    if (th) {
-        CloseHandle(th);
-        return true;
-    }
-    InterlockedExchange(&g_check.state, 3);
+    // 正在检查时直接复用；上一轮已结束时重新发起
+    LONG prev = InterlockedCompareExchange(&g_check.state, 1, 0);
+    if (prev == 1) return false;
+    if (prev != 0) InterlockedExchange(&g_check.state, 1);
     lock();
-    g_check.result.note = "无法创建网络线程";
+    g_check.result = Result();
+    g_best_note.clear();
+    g_attempts_left = 4;
     unlock();
-    return false;
+
+    // 四个来源并行竞速，谁先给出有效结果用谁：两个 CDN 上的 latest.json、
+    // GitHub REST 列表接口、以及 github.com 的 releases.atom。
+    static const char* kUrls[4] = {
+        "https://raw.githubusercontent.com/te-cl/OldName/main/latest.json",
+        "https://cdn.jsdelivr.net/gh/te-cl/OldName@main/latest.json",
+        "https://api.github.com/repos/te-cl/OldName/releases?per_page=5",
+        "https://github.com/te-cl/OldName/releases.atom"
+    };
+    for (int i = 0; i < 4; ++i) {
+        CheckJob* job = new CheckJob();
+        job->url = kUrls[i];
+        job->kind = (i < 2) ? 0 : (i == 2 ? 1 : 2);
+        job->current = current_version;
+        HANDLE th = CreateThread(NULL, 0, check_attempt, job, 0, NULL);
+        if (th) CloseHandle(th);
+        else {
+            delete job;
+            if (InterlockedDecrement(&g_attempts_left) == 0) {
+                lock();
+                g_check.result.note = "无法创建网络线程";
+                InterlockedExchange(&g_check.state, 3);
+                unlock();
+            }
+        }
+    }
+    return true;
 }
 
 int check_poll(Result& out) {
@@ -468,7 +643,7 @@ static DWORD WINAPI download_thread(LPVOID param) {
     if (load_inet()) {
         HINET h = g_inet.open("OldName-Updater", 0, NULL, NULL, 0);
         if (h) {
-            DWORD to = 15000;
+            DWORD to = 8000;
             g_inet.set_option(h, 2, &to, sizeof(to));
             g_inet.set_option(h, 5, &to, sizeof(to));
             g_inet.set_option(h, 6, &to, sizeof(to));
@@ -533,6 +708,30 @@ static DWORD WINAPI download_thread(LPVOID param) {
             err = cerr;
         }
     }
+    if (ok) {
+        lock();
+        std::string path = g_down.err;  // 仍暂存着目标路径
+        std::string want = g_down.expect_sha;
+        unlock();
+        if (want.empty()) {
+            ok = false;
+            err = "缺少校验值，无法校验安装包";
+        } else {
+            std::string got = file_sha256(path);
+            bool same = got.size() == want.size();
+            for (size_t i = 0; same && i < got.size(); ++i) {
+                char a = got[i], b = want[i];
+                if (a >= 'A' && a <= 'F') a = (char)(a - 'A' + 'a');
+                if (b >= 'A' && b <= 'F') b = (char)(b - 'A' + 'a');
+                if (a != b) same = false;
+            }
+            if (!same) {
+                ok = false;
+                DeleteFileA(path.c_str());
+                err = "SHA256 校验失败，安装包可能不完整";
+            }
+        }
+    }
     lock();
     g_down.total = total;
     g_down.got = total;
@@ -542,7 +741,8 @@ static DWORD WINAPI download_thread(LPVOID param) {
     return 0;
 }
 
-bool download_async(const std::string& url, const std::string& save_path, long long expect_size) {
+bool download_async(const std::string& url, const std::string& save_path, long long expect_size,
+                    const std::string& expected_sha256) {
     if (!g_cs_ready) init();
     if (InterlockedExchange(&g_down.state, 1) == 1) return false;  // 已有任务在跑
     g_down_cancel = 0;
@@ -550,6 +750,7 @@ bool download_async(const std::string& url, const std::string& save_path, long l
     g_down.got = 0;
     g_down.total = expect_size;
     g_down.err = save_path;  // 临时借用 err 字段存目标路径
+    g_down.expect_sha = expected_sha256;
     unlock();
     std::string* purl = new std::string(url);
     HANDLE th = CreateThread(NULL, 0, download_thread, purl, 0, NULL);
@@ -576,6 +777,23 @@ int download_poll(long long& got, long long& total, std::string& err) {
 }
 
 void download_cancel() { g_down_cancel = 1; }
+
+std::string download_dir() { return temp_dir(); }
+
+int run_installer(const std::string& path) {
+    HINSTANCE r = ShellExecuteA(NULL, "open", path.c_str(), NULL, NULL, SW_SHOWNORMAL);
+    return ((INT_PTR)r > 32) ? 0 : -1;
+}
+
+bool open_url(const std::string& url) {
+    HINSTANCE r = ShellExecuteA(NULL, "open", url.c_str(), NULL, NULL, SW_SHOWNORMAL);
+    return (INT_PTR)r > 32;
+}
+
+void reveal_file(const std::string& path) {
+    std::string arg = "/select,\"" + path + "\"";
+    ShellExecuteA(NULL, "open", "explorer.exe", arg.c_str(), NULL, SW_SHOWNORMAL);
+}
 
 }  // namespace upd
 

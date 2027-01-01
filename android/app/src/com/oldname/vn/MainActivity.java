@@ -213,6 +213,11 @@ public class MainActivity extends Activity {
         } catch (Throwable t) {
             android.util.Log.e("OldName", "audio attach failed", t);
         }
+        try {
+            UpdateHelper.attach(this);
+        } catch (Throwable t) {
+            android.util.Log.e("OldName", "update attach failed", t);
+        }
 
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(0xFF05070A);

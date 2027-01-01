@@ -85,6 +85,7 @@ public final class NativeAudio {
 
     public static synchronized void pauseBgm() {
         paused = true;
+        if (sfxTrack != null) { try { sfxTrack.pause(); } catch (Throwable ignored) {} }
         if (bgm != null) {
             try { if (bgm.isPlaying()) bgm.pause(); } catch (Throwable ignored) {}
         }
@@ -106,25 +107,33 @@ public final class NativeAudio {
     public static synchronized void sfx(short[] pcm, int rate, int vol) {
         if (paused || pcm == null || pcm.length == 0 || vol <= 0) return;
         try {
-            if (sfxTrack == null || sfxRate != rate) {
-                if (sfxTrack != null) {
-                    try { sfxTrack.release(); } catch (Throwable ignored) {}
-                    sfxTrack = null;
-                }
-                int minBuf = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO,
-                        AudioFormat.ENCODING_PCM_16BIT);
-                int bufBytes = Math.max(minBuf, 65536);
-                sfxTrack = new AudioTrack(AudioManager.STREAM_MUSIC, rate,
-                        AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT,
-                        bufBytes, AudioTrack.MODE_STREAM);
-                sfxRate = rate;
+            // 每次音效重建一条静态模式的 AudioTrack：写入整段 PCM 后直接 play。
+            // 旧实现用流模式先 pause/flush 再 write/play，短音效在部分机型上写不进去，整段静音。
+            if (sfxTrack != null) {
+                try { sfxTrack.stop(); } catch (Throwable ignored) {}
+                try { sfxTrack.release(); } catch (Throwable ignored) {}
+                sfxTrack = null;
             }
-            if (sfxTrack.getState() != AudioTrack.STATE_INITIALIZED) return;
-            sfxTrack.pause();
-            sfxTrack.flush();
-            sfxTrack.setVolume(Math.max(0f, Math.min(1f, vol / 100f)));
-            sfxTrack.write(pcm, 0, pcm.length);
-            sfxTrack.play();
+            int minBuf = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT);
+            int bytes = pcm.length * 2;
+            int buf = Math.max(bytes, minBuf);
+            buf = (buf + 3) & ~3;
+            AudioTrack t = new AudioTrack(AudioManager.STREAM_MUSIC, rate,
+                    AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT,
+                    buf, AudioTrack.MODE_STATIC);
+            if (t.getState() != AudioTrack.STATE_INITIALIZED) {
+                try { t.release(); } catch (Throwable ignored) {}
+                return;
+            }
+            t.setVolume(Math.max(0f, Math.min(1f, vol / 100f)));
+            int written = t.write(pcm, 0, pcm.length);
+            if (written <= 0) {
+                try { t.release(); } catch (Throwable ignored) {}
+                return;
+            }
+            t.play();
+            sfxTrack = t;
         } catch (Throwable ignored) {}
     }
 }

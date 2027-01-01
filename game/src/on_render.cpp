@@ -390,7 +390,7 @@ int on_hit_settings(int x, int y) {
 }
 // 更新界面底部三个按钮：左 26..162、中 172..308、右 318..454，高 22 从 y=232 起。
 int on_hit_update(int x, int y) {
-#ifdef _WIN32
+#if ON_HAS_UPDATE
     if (y < 232 || y >= 232 + 22) return -1;
     if (x >= 26 && x < 26 + 136) return 0;
     if (x >= 172 && x < 172 + 136) return 1;
@@ -505,7 +505,6 @@ struct OnRender {
     static void draw_backlog(Game& g, Surface& s);
     static void draw_error(Game& g, Surface& s);
     static void draw_toast(Game& g, Surface& s);
-    static void draw_title_fx(Game& g, Surface& s, bool error_mode);
     static void draw_story_bar(Game& g, Surface& s);
     static void draw_more(Game& g, Surface& s);
     static void draw_quit_confirm(Game& g, Surface& s);
@@ -945,13 +944,11 @@ void tfx_build() {
 }  // namespace
 
 // 在已画好的夜空上叠加故障标题。error_mode 为真时画红色 ERROR。
-void OnRender::draw_title_fx(Game& g, Surface& s, bool error_mode) {
+// 按给定阶段与随机种子画一帧故障标题，供标题 GIF 逐帧预渲染。
+static void draw_title_fx_at(Surface& s, bool error_mode, DWORD phase_in, unsigned int seed) {
     tfx_build();
     const std::vector<unsigned char>& lum = error_mode ? g_tfx.error_lum : g_tfx.title_lum;
-    DWORD now = g.now_;
-    unsigned int seed = now * 2654435761u + (error_mode ? 0x9E3779B9u : 0x1234567u);
-    DWORD phase = now - (error_mode ? g.title_err_start_ : g.title_fx_t0_);
-    if (!error_mode && phase > 60000u) phase = 0;
+    DWORD phase = phase_in;
     double t = (double)phase / 1000.0;
     double pulse = fabs(sin(t * 2.8));
 
@@ -1032,14 +1029,27 @@ void OnRender::draw_title_fx(Game& g, Surface& s, bool error_mode) {
     }
 }
 
-void OnRender::draw_title(Game& g, Surface& s) {
-    // 夜空与城市
+namespace {
+const int TITLE_GIF_NORMAL = 10;      // 常态故障帧数
+const int TITLE_GIF_ERROR = 8;        // ERROR 闪动帧数
+const int TITLE_GIF_NORMAL_MS = 95;   // 常态每帧时长
+const int TITLE_GIF_ERROR_MS = 70;    // ERROR 每帧时长（约 7Hz 通断）
+
+struct TitleGifCache {
+    Surface base;
+    Surface frames[TITLE_GIF_NORMAL + TITLE_GIF_ERROR];
+    bool built;
+    TitleGifCache() : built(false) {}
+};
+TitleGifCache g_title_gif;
+
+// 不随帧变化的底图：夜空、星星、远楼与血迹瓷砖地面。
+void title_draw_base(Surface& s) {
     vgrad(s, 0, 0, 480, 270, RGB(6, 9, 14), RGB(24, 14, 15));
     for (int i = 0; i < 26; ++i) {
         int x = (i * 97 + 13) % 480, y = 14 + (i * 53) % 90;
         blendpx(s, x, y, RGB(180, 170, 150), 60 + (i * 17) % 70);
     }
-    // 远楼
     for (int i = 0; i < 22; ++i) {
         int w = 12 + (i * 7) % 18;
         int h = 30 + (i * 29) % 78;
@@ -1053,32 +1063,73 @@ void OnRender::draw_title(Game& g, Surface& s) {
         }
     }
     draw_title_ground(s);
-    // 雨
+}
+
+// 逐帧变化的元素：雨、旧镜与镜中像、旧旗。ms 为该帧的动画时间。
+void title_draw_actors(Surface& s, const std::string& codex, const std::string& special, DWORD ms) {
     for (int i = 0; i < 70; ++i) {
-        int x = (i * 43 + (int)(g.now_ / 9)) % 520 - 20;
-        int y = (i * 67 + (int)(g.now_ / 4)) % 280 - 10;
+        int x = (i * 43 + (int)(ms / 9)) % 520 - 20;
+        int y = (i * 67 + (int)(ms / 4)) % 280 - 10;
         blendpx(s, x, y, RGB(140, 160, 180), 46);
         blendpx(s, x, y + 1, RGB(140, 160, 180), 36);
         blendpx(s, x + 1, y + 2, RGB(140, 160, 180), 26);
     }
-    // 左侧旧镜，右侧旧旗
-    oldname_art::draw_mirror_frame(s, 28, 46, 92, 122, g.now_);
+    oldname_art::draw_mirror_frame(s, 28, 46, 92, 122, ms);
     {
         // 镜中是主角的镜中像：疲惫立绘叠血渍，与剧情中旧镜里的血污主角一致。
-        // 镜面内沿与 mirror_frame_impl 一致（w=92，框边 8px）。
         const int gx = 28 + 8, gy = 46 + 8, gw = 92 - 16, gh = 122 - 16, pad = 2;
         on_codex_draw_rect(s, gx + pad, gy + pad, gw - pad * 2, gh - pad * 2,
-                           "我", g.role_codex("我"), g.role_special("我"), "疲惫", true, false);
+                           "我", codex, special, "疲惫", true, false);
         on_codex_blood_overlay_rect(s, gx + pad, gy + pad, gw - pad * 2, gh - pad * 2,
-                                    "我", g.role_codex("我"), g.role_special("我"), "疲惫", true);
+                                    "我", codex, special, "疲惫", true);
     }
     fill(s, 366, 34, 3, 206, RGB(62, 54, 40));
-    oldname_art::draw_oldflag(s, 369, 40, 96, 64, g.now_);
-    // 标题：故障特效。常态为带故障的「旧名字」，随机时长后变为红色 ERROR 闪动 2 秒。
-    draw_title_fx(g, s, g.title_err_);
-    fill(s, 172, 92, 136, 1, RGB(150, 44, 36));
-    fill(s, 200, 94, 80, 1, RGB(196, 160, 92));
-#ifdef _WIN32
+    oldname_art::draw_oldflag(s, 369, 40, 96, 64, ms);
+}
+
+void title_build_gif(const std::string& codex, const std::string& special) {
+    if (g_title_gif.built) return;
+    g_title_gif.built = true;
+    g_title_gif.base.create(VN_W, VN_H);
+    if (!g_title_gif.base.px) return;
+    title_draw_base(g_title_gif.base);
+    const size_t bytes = sizeof(DWORD) * (size_t)VN_W * (size_t)VN_H;
+    for (int i = 0; i < TITLE_GIF_NORMAL + TITLE_GIF_ERROR; ++i) {
+        Surface& f = g_title_gif.frames[i];
+        f.create(VN_W, VN_H);
+        if (!f.px) continue;
+        memcpy(f.px, g_title_gif.base.px, bytes);
+        bool err = (i >= TITLE_GIF_NORMAL);
+        int k = err ? (i - TITLE_GIF_NORMAL) : i;
+        DWORD ms = err ? (DWORD)(k * TITLE_GIF_ERROR_MS) : (DWORD)(k * TITLE_GIF_NORMAL_MS);
+        title_draw_actors(f, codex, special, ms);
+        if (err) {
+            draw_title_fx_at(f, true, ms, (unsigned int)(k * 2654435761u + 0x9E3779B9u));
+        } else {
+            draw_title_fx_at(f, false, ms, (unsigned int)(k * 2654435761u + 0x1234567u));
+        }
+        fill(f, 172, 92, 136, 1, RGB(150, 44, 36));
+        fill(f, 200, 94, 80, 1, RGB(196, 160, 92));
+    }
+}
+}  // namespace
+
+void OnRender::draw_title(Game& g, Surface& s) {
+    // 标题画面像 GIF 一样播放：底图、旧镜与故障标题在首次进入时逐帧预渲染，
+    // 之后每帧只拷贝一帧并叠加随状态变化的菜单与提示，不再逐像素实时计算。
+    title_build_gif(g.role_codex("我"), g.role_special("我"));
+    int idx = 0;
+    if (g.title_err_) {
+        DWORD el = g.now_ - g.title_err_start_;
+        idx = TITLE_GIF_NORMAL + (int)((el / TITLE_GIF_ERROR_MS) % TITLE_GIF_ERROR);
+    } else {
+        DWORD el = g.now_ - g.title_fx_t0_;
+        if ((int)el < 0) el = 0;
+        idx = (int)((el / TITLE_GIF_NORMAL_MS) % TITLE_GIF_NORMAL);
+    }
+    Surface& fr = g_title_gif.frames[idx];
+    if (fr.px) memcpy(s.px, fr.px, sizeof(DWORD) * (size_t)VN_W * (size_t)VN_H);
+#if ON_HAS_UPDATE
     if (g.upd_title_hint_ && !g.upd_tag_.empty()) {
         std::string hint = "发现新版本 " + g.upd_tag_ + "，可在 设置 的 检查更新 中下载";
         text8(s, 10, 8, hint, RGB(246, 214, 150), FONT_TINY, true);
@@ -1723,20 +1774,26 @@ void OnRender::draw_puzzle(Game& g, Surface& s) {
     text_right(s, 462, 13, g.pz_->id, RGB(120, 112, 96), FONT_TINY, false);
 
     if (g.pz_state_ == 0) {
-        // 题面与选项统一放大到 12px 正文字号；选项区固定高度，超出时上下滚动。
-        OnTextLayout pl;
-        on_layout_build(s, g.replace_name(g.pz_->prompt), FONT_SMALL, 432, 5, pl);
-        int pn = (int)pl.lines.size();
-        if (pn > 5) pn = 5;
-        for (int i = 0; i < pn; ++i)
-            art::draw_text(s, 22, 34 + i * 17, pl.lines[i], RGB(230, 224, 210), FONT_SMALL, true);
-
-        const int view_top = 126, view_bottom = 250, view_h = view_bottom - view_top;
+        // 题面与选项同属一块可滚动内容：12px 正文、行高 17px，超出可视区时上下拖动或滚轮滚动。
+        const int view_top = 34, view_bottom = 250, view_h = view_bottom - view_top;
         int content_h = g.pz_content_h_;
         int maxs = content_h - view_h;
         if (maxs < 0) maxs = 0;
         if (g.pz_scroll_ > maxs) g.pz_scroll_ = maxs;
         if (g.pz_scroll_ < 0) g.pz_scroll_ = 0;
+        // 离屏缓冲：先拷贝当前面板，在离屏面上按滚动偏移画题面与选项，再把可视区拷回，越界内容被裁掉。
+        static Surface pz_off;
+        if (!pz_off.px) pz_off.create(VN_W, VN_H);
+        Surface& off = pz_off.px ? pz_off : s;
+        if (pz_off.px) memcpy(off.px, s.px, sizeof(DWORD) * (size_t)VN_W * (size_t)VN_H);
+        OnTextLayout pl;
+        on_layout_build(off, g.replace_name(g.pz_->prompt), FONT_SMALL, 432, 200, pl);
+        int pn = (int)pl.lines.size();
+        for (int i = 0; i < pn; ++i) {
+            int y = view_top + i * 17 - g.pz_scroll_;
+            if (y + 14 <= view_top || y >= view_bottom) continue;
+            art::draw_text(off, 22, y, pl.lines[i], RGB(230, 224, 210), FONT_SMALL, true);
+        }
         int n = (int)g.pz_->options.size();
         for (int i = 0; i < n && i < (int)g.pz_row_y_.size(); ++i) {
             int ry = view_top + g.pz_row_y_[i] - g.pz_scroll_;
@@ -1746,22 +1803,26 @@ void OnRender::draw_puzzle(Game& g, Surface& s) {
             if (y1 <= y0) continue;
             bool sel = (g.pz_sel_ == i);
             if (sel) {
-                fill(s, 20, y0, 440, y1 - y0, RGB(40, 32, 22));
-                fill(s, 20, y0, 3, y1 - y0, RGB(220, 182, 110));
+                fill(off, 20, y0, 440, y1 - y0, RGB(40, 32, 22));
+                fill(off, 20, y0, 3, y1 - y0, RGB(220, 182, 110));
             }
             char lab[4];
             sprintf(lab, "%c", (char)('A' + i));
             if (ry + 14 >= view_top && ry + 4 <= view_bottom)
-                text8(s, 30, ry + 4, lab, sel ? RGB(250, 214, 140) : RGB(150, 132, 98), FONT_SMALL, true);
+                text8(off, 30, ry + 4, lab, sel ? RGB(250, 214, 140) : RGB(150, 132, 98), FONT_SMALL, true);
             OnTextLayout ol;
-            on_layout_build(s, g.replace_name(g.pz_->options[i]), FONT_SMALL, 368, 3, ol);
+            on_layout_build(off, g.replace_name(g.pz_->options[i]), FONT_SMALL, 368, 200, ol);
             int on = (int)ol.lines.size();
-            if (on > 3) on = 3;
             for (int q = 0; q < on; ++q) {
                 int ty = ry + 4 + q * 17;
-                if (ty + 12 < view_top || ty > view_bottom) continue;
-                art::draw_text(s, 52, ty, ol.lines[q], sel ? RGB(255, 234, 184) : RGB(228, 222, 208), FONT_SMALL, true);
+                if (ty + 14 <= view_top || ty >= view_bottom) continue;
+                art::draw_text(off, 52, ty, ol.lines[q], sel ? RGB(255, 234, 184) : RGB(228, 222, 208), FONT_SMALL, true);
             }
+        }
+        if (pz_off.px) {
+            const int cx0 = 20, cx1 = 460;
+            for (int y = view_top; y < view_bottom; ++y)
+                memcpy(&s.px[(size_t)y * VN_W + cx0], &off.px[(size_t)y * VN_W + cx0], sizeof(DWORD) * (size_t)(cx1 - cx0));
         }
         // 滚动提示
         if (maxs > 0) {
@@ -1936,8 +1997,8 @@ void OnRender::draw_settings(Game& g, Surface& s) {
     fill_a(s, bx, by, bw, bh, RGB(12, 13, 19), 236);
     frame(s, bx, by, bw, bh, RGB(120, 100, 68));
     fill(s, bx, by, bw, 2, RGB(184, 146, 86));
-#ifdef _WIN32
-    static const char* labels[ON_SETTINGS_COUNT] = {"显示模式", "文字速度", "自动速度", "音乐音量", "音效音量", "抖动", "闪光", "检查更新", "自动更新", "返回"};
+#if ON_HAS_UPDATE
+    static const char* labels[ON_SETTINGS_COUNT] = {"显示模式", "文字速度", "自动速度", "音乐音量", "音效音量", "抖动", "闪光", "检查更新", "返回"};
 #else
     static const char* labels[ON_SETTINGS_COUNT] = {"显示模式", "文字速度", "自动速度", "音乐音量", "音效音量", "抖动", "闪光", "返回"};
 #endif
@@ -1961,9 +2022,8 @@ void OnRender::draw_settings(Game& g, Surface& s) {
         else if (i == SET_SFX) val = std::to_string(g.set_sfx_);
         else if (i == SET_SHAKE) val = g.set_shake_ ? "开" : "关";
         else if (i == SET_FLASH) val = g.set_flash_ ? "开" : "关";
-#ifdef _WIN32
+#if ON_HAS_UPDATE
         else if (i == SET_CHECKUPDATE) val = "进入";
-        else if (i == SET_AUTOUPDATE) val = g.set_auto_update_ ? "开" : "关";
 #endif
         int vw = tw8(s, val, FONT_SMALL);
 #if ON_TOUCH_UI
@@ -1983,9 +2043,9 @@ void OnRender::draw_settings(Game& g, Surface& s) {
     }
 }
 
-// ===================== 更新（Windows） =====================
+// ===================== 更新（Windows 与 Android） =====================
 void OnRender::draw_update(Game& g, Surface& s) {
-#ifdef _WIN32
+#if ON_HAS_UPDATE
     int bx = 60, by = 30, bw = 360, bh = 194;
     fill_a(s, bx, by, bw, bh, RGB(12, 13, 19), 240);
     frame(s, bx, by, bw, bh, RGB(120, 100, 68));
@@ -2017,9 +2077,15 @@ void OnRender::draw_update(Game& g, Surface& s) {
     } else if (g.upd_state_ == 2) {
         text_center(s, 240, ty + 32, "没有更新的版本可用。", RGB(170, 162, 144), FONT_TINY, false);
     } else if (g.upd_state_ == 3) {
+#ifdef __ANDROID__
+        std::string n = g.upd_asset_name_.empty() ? "没有找到 Android 安装包，可在发布页手动下载。" : ("下载文件：" + g.upd_asset_name_);
+        const char* tip = "下载完成后点击“安装新版本”，交给系统安装。";
+#else
         std::string n = g.upd_asset_name_.empty() ? "没有找到 Windows 安装包，可在发布页手动下载。" : ("下载文件：" + g.upd_asset_name_);
+        const char* tip = "下载完成后可运行安装包，程序会自动退出。";
+#endif
         text_center(s, 240, ty + 30, w_to_u8(clip8(s, n, FONT_TINY, 320)), RGB(190, 182, 162), FONT_TINY, false);
-        text_center(s, 240, ty + 48, "下载完成后可运行安装包，程序会自动退出。", RGB(150, 142, 126), FONT_TINY, false);
+        text_center(s, 240, ty + 48, tip, RGB(150, 142, 126), FONT_TINY, false);
     } else if (bad) {
         std::wstring msg = clipw(s, u8_to_w(g.upd_msg_), FONT_TINY, 320);
         art::draw_text(s, 240 - art::text_width(s, msg, FONT_TINY) / 2, ty + 30, msg, RGB(214, 168, 140), FONT_TINY, false);
@@ -2040,16 +2106,33 @@ void OnRender::draw_update(Game& g, Surface& s) {
         if (fw > 0) fill(s, px + 2, py + 2, fw, ph - 4, RGB(196, 154, 88));
     } else if (g.upd_state_ == 6) {
         text_center(s, 240, ty + 30, w_to_u8(clip8(s, g.upd_asset_name_, FONT_TINY, 320)), RGB(190, 182, 162), FONT_TINY, false);
+#ifdef __ANDROID__
+        text_center(s, 240, ty + 48, "点击“安装新版本”会调起系统安装界面。", RGB(150, 142, 126), FONT_TINY, false);
+#else
         text_center(s, 240, ty + 48, "点击“运行安装包”后将退出本程序，装好再重新打开。", RGB(150, 142, 126), FONT_TINY, false);
+#endif
     }
     static const int BX[3] = {26, 172, 318};
     const int BW = 136, BY = 232, BH = 22;
     const char* labels[3] = {0, 0, 0};
     switch (g.upd_state_) {
+    case 1:
+    case 5: labels[1] = "打开发布页"; labels[2] = "返回"; break;
     case 2: labels[0] = "重新检查"; labels[1] = "打开发布页"; labels[2] = "返回"; break;
-    case 3: labels[0] = "下载并安装"; labels[1] = "打开发布页"; labels[2] = "返回"; break;
+    case 3:
+#ifdef __ANDROID__
+        labels[0] = "下载新版本";
+#else
+        labels[0] = "下载并安装";
+#endif
+        labels[1] = "打开发布页"; labels[2] = "返回"; break;
     case 4: labels[0] = "重试"; labels[1] = "打开发布页"; labels[2] = "返回"; break;
-    case 6: labels[0] = "运行安装包"; labels[1] = "打开所在文件夹"; labels[2] = "返回"; break;
+    case 6:
+#ifdef __ANDROID__
+        labels[0] = "安装新版本"; labels[1] = "重新下载"; labels[2] = "返回"; break;
+#else
+        labels[0] = "运行安装包"; labels[1] = "打开所在文件夹"; labels[2] = "返回"; break;
+#endif
     case 7: labels[0] = "重试下载"; labels[1] = "打开发布页"; labels[2] = "返回"; break;
     default: break;
     }
@@ -2099,7 +2182,7 @@ static const char* kHelpTitle[ON_HELP_PAGES] = {"内容提示与操作", "存档
 static const char* kHelpText[ON_HELP_PAGES] = {
     "内容提示\n\n本作含有自杀、暴力、政治迫害等虚构情节，可能引起不适。故事发生在完全架空的完美民主共和国，人物、机构、事件均为虚构。如感不适，请停止游玩。\n\n操作\n\nEnter、空格或鼠标左键推进；A 自动播放；按住 Ctrl 快进；Tab 或 L 回顾；Esc 打开菜单；F11 切换全屏；方向键选择，Enter 确定，数字键可直接选择选项。",
     "存档与章节\n\n手动存档 300 格，分 15 页，每次选择前自动存档一次，BE 触发后回到读档界面。章节可自由选择。直接进入的章节无法存档，可点亮结局。存档位于 %APPDATA%\\OldName\\save（不可写时退到程序目录 save），卸载不会删除。\n\n结局\n\n共 61 个结局，包括 10 个主要结局与 51 个分支结局。主菜单“结局”中已点亮显示标题，未解锁显示“未解锁”；统计跨存档保留。",
-    "制作与许可\n\n《旧名字》v0.2.31。Copyright (c) 2026-2027 te-cl。程序源码采用 GNU AGPL-3.0，许可全文见随包 LICENSE。剧本、立绘、背景与界面为原创；立绘与背景由 C++ 代码实时绘制。字体为系统宋体，音效由程序合成；配乐录音来源见 THIRD_PARTY.md，仅供内部试听。\n\n版本与反馈\n\n更新记录见 CHANGELOG.md。如遇存档或显示问题，可切换窗口模式或改读自动存档。",
+    "制作与许可\n\n《旧名字》v0.2.32。Copyright (c) 2026-2027 te-cl。程序源码采用 GNU AGPL-3.0，许可全文见随包 LICENSE。剧本、立绘、背景与界面为原创；立绘与背景由 C++ 代码实时绘制。字体为系统宋体，音效由程序合成；配乐录音来源见 THIRD_PARTY.md，仅供内部试听。\n\n版本与反馈\n\n更新记录见 CHANGELOG.md。如遇存档或显示问题，可切换窗口模式或改读自动存档。",
     "世界观\n\n完美民主共和国，旧称赤旌劳动者共和国。临镜市，铅字巷，铁炉街，蓝杉塔，恒光机电，微光智能，临镜七中。故事从二〇一七年六月的一次统选考开始。\n\n说明\n\n请不要局限于游戏。不妨稍稍关注现实。\n\n免责声明\n\n本故事纯属虚构，与现实中一切人物、团体、事件无关。如有雷同，纯属巧合。本作不代表作者或任何人及组织的政治立场等一切观点态度。"
 };
 

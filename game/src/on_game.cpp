@@ -5,6 +5,8 @@
 #ifdef _WIN32
 #include <shlobj.h>
 #include <shellapi.h>
+#endif
+#if ON_HAS_UPDATE
 #include "on_update.h"
 #endif
 
@@ -126,7 +128,7 @@ bool Game::init(HWND hwnd) {
     art::init();
     oldname_art::init();
     audio::init();
-#ifdef _WIN32
+#if ON_HAS_UPDATE
     upd::init();
 #endif
     apply_settings();
@@ -147,7 +149,7 @@ bool Game::init(HWND hwnd) {
 }
 
 void Game::shutdown() {
-#ifdef _WIN32
+#if ON_HAS_UPDATE
     upd::shutdown();
 #endif
     save_settings();
@@ -411,7 +413,6 @@ void Game::load_settings() {
         else if (k == "sfx_vol") set_sfx_ = n < 0 ? 0 : (n >100 ? 100 : n);
         else if (k == "shake") set_shake_ = n ? 1 : 0;
         else if (k == "flash") set_flash_ = n ? 1 : 0;
-        else if (k == "auto_update") set_auto_update_ = n ? true : false;
     }
 }
 void Game::save_settings() {
@@ -423,7 +424,6 @@ void Game::save_settings() {
     o += "sfx_vol=" + std::to_string(set_sfx_) + "\n";
     o += "shake=" + std::to_string(set_shake_) + "\n";
     o += "flash=" + std::to_string(set_flash_) + "\n";
-    o += "auto_update=" + std::to_string(set_auto_update_ ? 1 : 0) + "\n";
     write_atomic(join_path(save_dir(), "settings.ini"), o);
 }
 void Game::apply_settings() {
@@ -672,11 +672,12 @@ void Game::enter_title() {
     title_err_ = false;
     title_fx_t0_ = now_ ? now_ : now_ms();
     title_next_fx_ = 0;
-#ifdef _WIN32
-    // 自动更新默认关闭；开启后每次运行进主菜单时在后台查一次，有新版本只在标题上提示。
-    if (set_auto_update_ && !upd_auto_started_) {
+#if ON_HAS_UPDATE
+    // 每次运行首次进入主菜单时在后台查一次更新，发现新版本只在主菜单左上角提示，
+    // 是否下载由玩家在“设置 → 检查更新”里决定。
+    if (!upd_auto_started_) {
         upd_auto_started_ = true;
-        upd::check_async();
+        upd::check_async(ON_VERSION);
         upd_auto_pending_ = true;
     }
 #endif
@@ -691,7 +692,7 @@ void Game::open_menu() {
     push_screen(SCR_MENU);
     confirm_slot_ = -1;
 }
-#ifdef _WIN32
+#if ON_HAS_UPDATE
 static std::string upd_clean_name(const std::string& n) {
     std::string o;
     for (size_t i = 0; i < n.size(); ++i) {
@@ -699,20 +700,23 @@ static std::string upd_clean_name(const std::string& n) {
         if (c == '/' || c == '\\' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|') continue;
         o += c;
     }
-    if (o.empty()) o = "OldName-update-setup.exe";
+    if (o.empty()) o = "OldName-update.bin";
     return o;
 }
-static std::string upd_temp_dir() {
-    char tb[MAX_PATH + 4];
-    DWORD n = GetTempPathA(MAX_PATH, tb);
-    std::string d = n ? std::string(tb, n) : ".";
-    while (d.size() > 1 && (d[d.size() - 1] == '\\' || d[d.size() - 1] == '/')) d.erase(d.size() - 1);
-    return d;
+static std::string upd_default_name() {
+#ifdef __ANDROID__
+    return "OldName-update.apk";
+#else
+    return "OldName-update-setup.exe";
+#endif
+}
+static std::string upd_make_path(const std::string& asset_name) {
+    return upd::download_dir() + "/" + upd_clean_name(asset_name.empty() ? upd_default_name() : asset_name);
 }
 #endif
 
 void Game::open_update() {
-#ifdef _WIN32
+#if ON_HAS_UPDATE
     if (screen_ == SCR_UPDATE) return;
     push_screen(SCR_UPDATE);
     start_update_check();
@@ -720,26 +724,27 @@ void Game::open_update() {
 }
 
 void Game::start_update_check() {
-#ifdef _WIN32
+#if ON_HAS_UPDATE
     upd_auto_pending_ = false;
     upd_state_ = 1;
     upd_msg_.clear();
-    upd_tag_.clear(); upd_url_.clear(); upd_asset_name_.clear(); upd_asset_url_.clear();
+    upd_tag_.clear(); upd_url_.clear(); upd_asset_name_.clear(); upd_asset_url_.clear(); upd_asset_sha256_.clear();
     upd_got_ = 0; upd_size_ = 0;
-    // 万一上一轮自动检查还在跑，check_async 返回 false，这里直接轮询那份结果。
-    upd::check_async();
+    // 正在检查时 check_async 复用已有任务，这里直接轮询那份结果。
+    upd::check_async(ON_VERSION);
 #endif
 }
 
 void Game::update_tick() {
-#ifdef _WIN32
+#if ON_HAS_UPDATE
     if (upd_state_ == 1) {
         upd::Result r;
         int st = upd::check_poll(r);
         if (st == 2) {
             upd_tag_ = r.tag; upd_url_ = r.html_url;
-            upd_asset_name_ = r.asset_name; upd_asset_url_ = r.asset_url;
+            upd_asset_name_ = r.asset_name; upd_asset_url_ = r.asset_url; upd_asset_sha256_ = r.asset_sha256;
             upd_state_ = (upd::compare_version(r.tag, ON_VERSION) > 0) ? 3 : 2;
+            if (upd_state_ == 2) upd_title_hint_ = false;
         } else if (st == 3) {
             upd_state_ = 4;
             upd_msg_ = r.note.empty() ? "网络不可用" : r.note;
@@ -761,7 +766,7 @@ void Game::update_tick() {
             if (st == 2 && upd::compare_version(r.tag, ON_VERSION) > 0) {
                 upd_title_hint_ = true;
                 upd_tag_ = r.tag; upd_url_ = r.html_url;
-                upd_asset_name_ = r.asset_name; upd_asset_url_ = r.asset_url;
+                upd_asset_name_ = r.asset_name; upd_asset_url_ = r.asset_url; upd_asset_sha256_ = r.asset_sha256;
             }
         }
     }
@@ -769,49 +774,72 @@ void Game::update_tick() {
 }
 
 void Game::update_action(int slot) {
-#ifdef _WIN32
-    std::string page = upd_url_.empty() ? "https://github.com/te-cl/OldName/releases/latest" : upd_url_;
+#if ON_HAS_UPDATE
+    std::string page = upd_url_.empty() ? ("https://github.com/te-cl/OldName/releases/tag/v" + std::string(ON_VERSION)) : upd_url_;
     switch (upd_state_) {
+    case 1:
+    case 5:
+        // 检查或下载进行中只开放“打开发布页”和“返回”，不卡住界面。
+        if (slot == 1) upd::open_url(page);
+        else if (slot == 2) pop_screen();
+        break;
     case 2:
         if (slot == 0) start_update_check();
-        else if (slot == 1) ShellExecuteA(NULL, "open", page.c_str(), NULL, NULL, SW_SHOWNORMAL);
+        else if (slot == 1) upd::open_url(page);
         else pop_screen();
         break;
     case 3:
         if (slot == 0) {
-            if (upd_asset_url_.empty()) { upd_state_ = 7; upd_msg_ = "没有可下载的 Windows 安装包"; break; }
-            upd_path_ = upd_temp_dir() + "\\" + upd_clean_name(upd_asset_name_.empty() ? "OldName-setup.exe" : upd_asset_name_);
-            upd_got_ = 0; upd_size_ = 0;
-            if (upd::download_async(upd_asset_url_, upd_path_, 0)) upd_state_ = 5;
+            if (upd_asset_url_.empty()) { upd_state_ = 7; upd_msg_ = "没有可下载的安装包"; break; }
+            if (upd_asset_sha256_.empty()) { upd_state_ = 7; upd_msg_ = "缺少 SHA256 校验值，无法校验安装包，请打开发布页下载"; break; }
+            upd_path_ = upd_make_path(upd_asset_name_);
+            upd_got_ = 0; upd_size_ = 0; upd_msg_.clear();
+            if (upd::download_async(upd_asset_url_, upd_path_, 0, upd_asset_sha256_)) upd_state_ = 5;
             else { upd_state_ = 7; upd_msg_ = "无法开始下载"; }
-        } else if (slot == 1) ShellExecuteA(NULL, "open", page.c_str(), NULL, NULL, SW_SHOWNORMAL);
+        } else if (slot == 1) upd::open_url(page);
         else pop_screen();
         break;
     case 4:
         if (slot == 0) start_update_check();
-        else if (slot == 1) ShellExecuteA(NULL, "open", page.c_str(), NULL, NULL, SW_SHOWNORMAL);
+        else if (slot == 1) upd::open_url(page);
         else pop_screen();
         break;
     case 6:
         if (slot == 0) {
             if (upd_path_.empty()) break;
-            HINSTANCE r = ShellExecuteA(NULL, "open", upd_path_.c_str(), NULL, NULL, SW_SHOWNORMAL);
-            if ((INT_PTR)r > 32) quit_ = true;
-            else { upd_state_ = 7; upd_msg_ = "无法运行安装包，请手动打开临时目录"; }
+            int r = upd::run_installer(upd_path_);
+            if (r == 0) {
+#ifndef __ANDROID__
+                quit_ = true;  // Windows：安装程序接管，退出本程序
+#endif
+            } else if (r == 1) {
+                toast(W("请在系统设置中允许安装未知应用，返回后再点一次。"), 2800);
+            } else {
+                upd_state_ = 7; upd_msg_ = "无法启动安装程序";
+            }
         } else if (slot == 1) {
-            std::string arg = "/select,\"" + upd_path_ + "\"";
-            ShellExecuteA(NULL, "open", "explorer.exe", arg.c_str(), NULL, SW_SHOWNORMAL);
+#ifdef __ANDROID__
+            // 安卓：再下一次同一个安装包
+            if (!upd_asset_url_.empty()) {
+                if (upd_path_.empty()) upd_path_ = upd_make_path(upd_asset_name_);
+                upd_got_ = 0; upd_size_ = 0; upd_msg_.clear();
+                if (upd::download_async(upd_asset_url_, upd_path_, 0, upd_asset_sha256_)) upd_state_ = 5;
+                else { upd_state_ = 7; upd_msg_ = "无法开始下载"; }
+            }
+#else
+            upd::reveal_file(upd_path_);
+#endif
         } else pop_screen();
         break;
     case 7:
         if (slot == 0) {
             if (!upd_asset_url_.empty()) {
-                if (upd_path_.empty()) upd_path_ = upd_temp_dir() + "\\" + upd_clean_name(upd_asset_name_);
-                upd_got_ = 0; upd_size_ = 0;
-                if (upd::download_async(upd_asset_url_, upd_path_, 0)) upd_state_ = 5;
+                if (upd_path_.empty()) upd_path_ = upd_make_path(upd_asset_name_);
+                upd_got_ = 0; upd_size_ = 0; upd_msg_.clear();
+                if (upd::download_async(upd_asset_url_, upd_path_, 0, upd_asset_sha256_)) upd_state_ = 5;
                 else upd_msg_ = "无法开始下载";
             } else start_update_check();
-        } else if (slot == 1) ShellExecuteA(NULL, "open", page.c_str(), NULL, NULL, SW_SHOWNORMAL);
+        } else if (slot == 1) upd::open_url(page);
         else pop_screen();
         break;
     default:
@@ -822,7 +850,7 @@ void Game::update_action(int slot) {
 }
 
 void Game::mouse_update(int x, int y) {
-#ifdef _WIN32
+#if ON_HAS_UPDATE
     int s = on_hit_update(x, y);
     if (s >= 0) update_action(s);
 #else
@@ -831,7 +859,7 @@ void Game::mouse_update(int x, int y) {
 }
 
 void Game::key_update(int vk) {
-#ifdef _WIN32
+#if ON_HAS_UPDATE
     if (vk == VK_ESCAPE) { pop_screen(); return; }
     if (vk == VK_RETURN || vk == VK_SPACE) update_action(0);
 #else
@@ -1017,9 +1045,8 @@ void Game::adjust_setting(int item, int dir, bool wrap) {
         break;
     case SET_SHAKE: set_shake_ = set_shake_ ? 0 : 1; break;
     case SET_FLASH: set_flash_ = set_flash_ ? 0 : 1; break;
-#ifdef _WIN32
+#if ON_HAS_UPDATE
     case SET_CHECKUPDATE: open_update(); break;
-    case SET_AUTOUPDATE: set_auto_update_ = !set_auto_update_; break;
 #endif
     default: break;
     }
@@ -1397,13 +1424,20 @@ void Game::enter_puzzle(int idx) {
     pz_row_h_.clear();
     pz_scroll_ = 0;
     {
-        // 选项改用 12px 正文，行高 17px；总高度超过可视区时由 pz_scroll_ 滚动。
+        // 题面与选项一起放进可滚动内容，12px 正文、行高 17px。
+        // 题面行数不设上限，选项也不截断，总高度超过可视区时由 pz_scroll_ 滚动。
         int y = 0;
+        {
+            OnTextLayout pl;
+            on_layout_build(frame_, replace_name(pz_->prompt), FONT_SMALL, 432, 200, pl);
+            int n = (int)pl.lines.size();
+            if (n < 1) n = 1;
+            y = n * 17 + 8;  // 题面与第一项选项之间留 8px
+        }
         for (size_t i = 0; i < pz_->options.size(); ++i) {
             OnTextLayout lay;
-            on_layout_build(frame_, replace_name(pz_->options[i]), FONT_SMALL, 368, 3, lay);
+            on_layout_build(frame_, replace_name(pz_->options[i]), FONT_SMALL, 368, 200, lay);
             int n = (int)lay.lines.size();
-            if (n > 3) n = 3;
             if (n < 1) n = 1;
             int h = n * 17 + 9;
             pz_row_y_.push_back(y);
@@ -1420,7 +1454,7 @@ void Game::enter_puzzle(int idx) {
 }
 
 void Game::pz_ensure_visible() {
-    const int view_h = 122; // 与 draw_puzzle 的选项可视区一致
+    const int view_h = 216; // 与 draw_puzzle 的可视区一致（y 34 到 250）
     if (pz_content_h_ <= view_h) { pz_scroll_ = 0; return; }
     int sel = pz_sel_;
     if (sel < 0) sel = 0;
@@ -1746,7 +1780,7 @@ void Game::tick(DWORD now) {
         playtime_ms_ += (int)dt;
     }
     audio::tick();
-#ifdef _WIN32
+#if ON_HAS_UPDATE
     update_tick();
 #endif
     if (screen_ == SCR_ENDING_RESULT && ending_scroll_ < ending_scroll_max_) {
@@ -1888,7 +1922,8 @@ void Game::on_wheel(int delta) {
         int n = (int)pz_->options.size();
         if (n > 0) { pz_sel_ = (pz_sel_ - d + n) % n; pz_ensure_visible(); }
     } else if (screen_ == SCR_ENDING_RESULT) {
-        ending_scroll_ += d * 22;
+        // 滚轮向上（delta>0）往回看，滚动量减小；与回顾页的方向一致。
+        ending_scroll_ -= d * 22;
         if (ending_scroll_ > ending_scroll_max_) ending_scroll_ = ending_scroll_max_;
         if (ending_scroll_ < 0) ending_scroll_ = 0;
     } else if (screen_ == SCR_HELP) {
@@ -2254,7 +2289,7 @@ void Game::mouse_puzzle(int x, int y) {
     if (!pz_) return;
     if (pz_state_ == 2) { continue_puzzle(); return; }
     if (pz_state_ == 1) { pz_state_ = 0; pz_feedback_at_ = 0; return; }
-    const int view_top = 126, view_bottom = 248;
+    const int view_top = 34, view_bottom = 250;
     if (y < view_top || y >= view_bottom) return;
     for (int i = 0; i < (int)pz_row_y_.size(); ++i) {
         int ry = view_top + pz_row_y_[i] - pz_scroll_;
@@ -2387,7 +2422,7 @@ void Game::on_drag(int x, int y) {
         if (backlog_scroll_ > maxs) backlog_scroll_ = maxs;
         if (backlog_scroll_ < 0) backlog_scroll_ = 0;
     } else if (screen_ == SCR_PUZZLE && pz_ && pz_state_ == 0) {
-        int view_h = 122;
+        int view_h = 216;
         int maxs = pz_content_h_ - view_h;
         if (maxs < 0) maxs = 0;
         pz_scroll_ -= dy;
@@ -2539,11 +2574,11 @@ void Game::debug_state(const std::string& state) {
     if (state.compare(0, 6, "update") == 0) {
         screen_ = SCR_UPDATE;
         upd_state_ = 1;
-        upd_tag_ = "v0.2.31";
-        upd_url_ = "https://github.com/te-cl/OldName/releases/tag/v0.2.31";
-        upd_asset_name_ = "OldName-0.2.31-setup.exe";
-        upd_asset_url_ = "https://github.com/te-cl/OldName/releases/download/v0.2.31/OldName-0.2.31-setup.exe";
-        upd_path_ = "C:////Temp////OldName-0.2.31-setup.exe";
+        upd_tag_ = "v0.2.32";
+        upd_url_ = "https://github.com/te-cl/OldName/releases/tag/v0.2.32";
+        upd_asset_name_ = "OldName-0.2.32-setup.exe";
+        upd_asset_url_ = "https://github.com/te-cl/OldName/releases/download/v0.2.32/OldName-0.2.32-setup.exe";
+        upd_path_ = "C:////Temp////OldName-0.2.32-setup.exe";
         if (state == "update_latest") upd_state_ = 2;
         else if (state == "update_found") upd_state_ = 3;
         else if (state == "update_fail") { upd_state_ = 4; upd_msg_ = "连接失败（12029）"; }
@@ -2562,11 +2597,11 @@ void Game::debug_state(const std::string& state) {
     if (state.compare(0, 6, "update") == 0) {
         screen_ = SCR_UPDATE;
         upd_state_ = 1;
-        upd_tag_ = "v0.2.31";
-        upd_url_ = "https://github.com/te-cl/OldName/releases/tag/v0.2.31";
-        upd_asset_name_ = "OldName-0.2.31-setup.exe";
-        upd_asset_url_ = "https://github.com/te-cl/OldName/releases/download/v0.2.31/OldName-0.2.31-setup.exe";
-        upd_path_ = "C:////Temp////OldName-0.2.31-setup.exe";
+        upd_tag_ = "v0.2.32";
+        upd_url_ = "https://github.com/te-cl/OldName/releases/tag/v0.2.32";
+        upd_asset_name_ = "OldName-0.2.32-setup.exe";
+        upd_asset_url_ = "https://github.com/te-cl/OldName/releases/download/v0.2.32/OldName-0.2.32-setup.exe";
+        upd_path_ = "C:////Temp////OldName-0.2.32-setup.exe";
         if (state == "update_latest") upd_state_ = 2;
         else if (state == "update_found") upd_state_ = 3;
         else if (state == "update_fail") { upd_state_ = 4; upd_msg_ = "连接失败（12029）"; }
@@ -2722,9 +2757,14 @@ void Game::debug_state(const std::string& state) {
         enter_choice(ci);
         return;
     }
-    if (state == "puzzle" || state == "puzzle_wrong" || state == "puzzle_success") {
+    if (state == "puzzle" || state == "puzzle_wrong" || state == "puzzle_success" || state.compare(0, 7, "puzzle_") == 0) {
         int pi = -1;
-        for (int i = 0; i < (int)data_.cmds.size(); ++i) if (data_.cmds[i].op == "puzzle") { pi = i; break; }
+        if (state.compare(0, 7, "puzzle_") == 0) {
+            std::string pid = state.substr(7);
+            for (int i = 0; i < (int)data_.cmds.size(); ++i)
+                if (data_.cmds[i].op == "puzzle" && !data_.cmds[i].args.empty() && data_.cmds[i].args[0] == pid) { pi = i; break; }
+        }
+        if (pi < 0) for (int i = 0; i < (int)data_.cmds.size(); ++i) if (data_.cmds[i].op == "puzzle") { pi = i; break; }
         if (pi < 0) { screen_ = SCR_ERROR; return; }
         debug_setup_near(pi);
         int prev = -1;

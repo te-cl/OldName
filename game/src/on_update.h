@@ -10,10 +10,11 @@
 namespace upd {
 
 struct Result {
-    std::string tag;        // 最新版本标签，如 v0.2.31
+    std::string tag;        // 最新版本标签，如 v0.2.32
     std::string html_url;   // 发布页地址
     std::string asset_name; // 选中的安装包文件名
     std::string asset_url;  // 安装包下载地址
+    std::string asset_sha256; // 安装包 SHA256（十六进制小写），来自 latest.json
     std::string note;       // 失败原因
     Result() {}
 };
@@ -22,12 +23,15 @@ void init();
 void shutdown();
 
 // 开始检查最新 Release。已有任务在跑时返回 false。
-bool check_async();
+// current_version 用来过滤 CDN 缓存返回的旧版本信息；为空则不过滤。
+bool check_async(const std::string& current_version = std::string());
 // 1 进行中，2 成功，3 失败。
 int check_poll(Result& out);
 
 // 开始下载。1 进行中，2 完成，3 失败。
-bool download_async(const std::string& url, const std::string& save_path, long long expect_size);
+// expected_sha256 非空时下载完成后校验文件哈希，不一致按失败处理并删除文件。
+bool download_async(const std::string& url, const std::string& save_path, long long expect_size,
+                    const std::string& expected_sha256);
 int download_poll(long long& got, long long& total, std::string& err);
 // 主动放弃当前下载任务（线程自然结束后丢弃结果）。
 void download_cancel();
@@ -37,8 +41,21 @@ int compare_version(const std::string& a, const std::string& b);
 
 // 解析 GitHub releases 接口返回的 JSON，抽出标签、发布页与 Windows 安装包地址。
 bool parse_latest_release(const std::string& json, Result& out);
-// 解析 releases.atom 订阅（不受 REST 限流影响，作为主来源）。
+// 解析 releases.atom 订阅。
 bool parse_release_atom(const std::string& xml, Result& out);
+// 解析仓库根目录的 latest.json（CDN 镜像与校验值来源，字段 tag、windows_setup、android_apk 及各自 sha256）。
+bool parse_latest_json(const std::string& json, Result& out);
+// 计算文件 SHA256，返回十六进制小写；文件不存在返回空串。
+std::string file_sha256(const std::string& path);
+
+// 更新包下载目录（Windows 为临时目录，Android 为应用私有 update 目录）。
+std::string download_dir();
+// 启动下载好的安装包：0 已发起，1 需要先授予安装权限（Android 已打开设置页），-1 失败。
+int run_installer(const std::string& path);
+// 用系统默认方式打开发布页。
+bool open_url(const std::string& url);
+// 在文件管理器中定位下载好的安装包（仅 Windows 有效）。
+void reveal_file(const std::string& path);
 
 }  // namespace upd
 

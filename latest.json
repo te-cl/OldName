@@ -1,0 +1,9 @@
+{
+  "version": "0.2.32",
+  "tag": "v0.2.32",
+  "html_url": "https://github.com/te-cl/OldName/releases/tag/v0.2.32",
+  "windows_setup": "https://github.com/te-cl/OldName/releases/download/v0.2.32/OldName-0.2.32-setup.exe",
+  "windows_setup_sha256": "fb9d9f8ad533a2ebc91536ad23e714531b2d61b3e3dc1dee02bc4e72137ab386",
+  "android_apk": "https://github.com/te-cl/OldName/releases/download/v0.2.32/OldName-0.2.32.apk",
+  "android_apk_sha256": "3a003e245c3ab442df8a1bf9ba489bbf7bd1fad649d5a0a91634977d7996eda3"
+}
