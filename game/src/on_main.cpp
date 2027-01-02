@@ -309,11 +309,10 @@ static int run_capture(const std::string& dir) {
         "title", "title_err", "title_err_off", "disclaimer", "chapter", "epigraph", "gunquote", "story", "story_say", "phone", "tv", "screen", "radio",
         "more", "quit_confirm", "backlog_mid",
         "update_check", "update_latest", "update_found", "update_fail", "update_dl", "update_done", "update_dlfail",
-        "more", "quit_confirm", "backlog_mid",
-        "update_check", "update_latest", "update_found", "update_fail", "update_dl", "update_done", "update_dlfail",
         "choice", "choice_disabled", "puzzle", "puzzle_wrong", "puzzle_success",
         "puzzle_P05C", "puzzle_P07W", "puzzle_P09", "puzzle_P11",
-        "save", "load", "load_be", "settings", "endings", "endings_all", "help", "changelog", "chapters", "ending_card", "ending_result",
+        "puzzle_P06C_bottom", "puzzle_P07W_bottom", "puzzle_P11_bottom",
+        "save", "load", "load_be", "settings", "endings", "endings_all", "help", "help2", "help3", "help4", "help5", "changelog", "chapters", "ending_card", "ending_result",
         "be", "ending", "menu", "backlog",
         "anim:A01", "anim:A02", "anim:A03", "anim:A04", "anim:A05", "anim:A06", "anim:A07", "anim:A08",
         "anim:A09", "anim:A10", "anim:A11", "anim:A12", "anim:A13", "anim:A14", "anim:A15", "anim:A16"

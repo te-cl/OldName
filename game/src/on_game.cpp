@@ -1518,12 +1518,46 @@ void Game::pz_ensure_visible() {
     if (sel >= 0) {
         int top = pz_row_y_[sel];
         int bottom = top + pz_row_h_[sel];
-        if (top < pz_scroll_) pz_scroll_ = top;
-        if (bottom > pz_scroll_ + view_h) pz_scroll_ = bottom - view_h;
+        if (sel == 0 && bottom <= view_h) {
+            // 第一项能和题面同屏时退回顶部，否则只滚到第一项会一直把题面顶在可视区外。
+            pz_scroll_ = 0;
+        } else {
+            if (bottom > pz_scroll_ + view_h) pz_scroll_ = bottom - view_h;
+            if (top < pz_scroll_) pz_scroll_ = top;
+        }
     }
     int maxs = pz_content_h_ - view_h;
     if (pz_scroll_ > maxs) pz_scroll_ = maxs;
     if (pz_scroll_ < 0) pz_scroll_ = 0;
+}
+
+void Game::pz_scroll_by(int delta) {
+    const int view_h = 216;
+    int maxs = pz_content_h_ - view_h;
+    if (maxs < 0) maxs = 0;
+    pz_scroll_ += delta;
+    if (pz_scroll_ > maxs) pz_scroll_ = maxs;
+    if (pz_scroll_ < 0) pz_scroll_ = 0;
+}
+
+void Game::pz_clamp_sel_to_view() {
+    // 滚动后高亮项若完全离开可视区，把高亮落到离它最近的可见选项上，
+    // 这样滚轮翻看题面与选项时按回车不会提交屏幕上看不到的那一项。
+    if (pz_row_y_.empty()) return;
+    const int view_h = 216;
+    int sel = pz_sel_;
+    if (sel < 0) sel = 0;
+    if (sel >= (int)pz_row_y_.size()) sel = (int)pz_row_y_.size() - 1;
+    int top = pz_row_y_[sel], bottom = top + pz_row_h_[sel];
+    if (bottom > pz_scroll_ && top < pz_scroll_ + view_h) return;
+    int best = -1, best_dist = 0;
+    for (int i = 0; i < (int)pz_row_y_.size(); ++i) {
+        int t = pz_row_y_[i], b = t + pz_row_h_[i];
+        if (b <= pz_scroll_ || t >= pz_scroll_ + view_h) continue;
+        int dist = i > sel ? i - sel : sel - i;
+        if (best < 0 || dist < best_dist) { best = i; best_dist = dist; }
+    }
+    if (best >= 0) pz_sel_ = best;
 }
 
 void Game::submit_puzzle() {
@@ -1975,9 +2009,16 @@ void Game::on_wheel(int delta) {
         if (backlog_scroll_ < 0) backlog_scroll_ = 0;
     } else if (screen_ == SCR_CHOICE) {
         choice_sel_ = next_enabled_choice(choice_sel_, -d);
-    } else if (screen_ == SCR_PUZZLE && pz_ && pz_state_ != 2) {
+    } else if (screen_ == SCR_PUZZLE && pz_ && pz_state_ == 0) {
         int n = (int)pz_->options.size();
-        if (n > 0) { pz_sel_ = (pz_sel_ - d + n) % n; pz_ensure_visible(); }
+        if (pz_content_h_ > 216) {
+            // 内容超过一屏时滚轮用来滚动题面与选项；此前滚轮只改高亮，滚回第一项后题面仍被滚出画面。
+            pz_scroll_by(-d * 34);
+            pz_clamp_sel_to_view();
+        } else if (n > 0) {
+            pz_sel_ = (pz_sel_ - d + n) % n;
+            pz_ensure_visible();
+        }
     } else if (screen_ == SCR_ENDING_RESULT) {
         // 滚轮向上（delta>0）往回看，滚动量减小；与回顾页的方向一致。
         ending_scroll_ -= d * 22;
@@ -2504,12 +2545,7 @@ void Game::on_drag(int x, int y) {
         if (backlog_scroll_ > maxs) backlog_scroll_ = maxs;
         if (backlog_scroll_ < 0) backlog_scroll_ = 0;
     } else if (screen_ == SCR_PUZZLE && pz_ && pz_state_ == 0) {
-        int view_h = 216;
-        int maxs = pz_content_h_ - view_h;
-        if (maxs < 0) maxs = 0;
-        pz_scroll_ -= dy;
-        if (pz_scroll_ > maxs) pz_scroll_ = maxs;
-        if (pz_scroll_ < 0) pz_scroll_ = 0;
+        pz_scroll_by(-dy);
     } else if (screen_ == SCR_ENDING_RESULT) {
         ending_scroll_ -= dy;
         if (ending_scroll_ > ending_scroll_max_) ending_scroll_ = ending_scroll_max_;
@@ -2656,11 +2692,11 @@ void Game::debug_state(const std::string& state) {
     if (state.compare(0, 6, "update") == 0) {
         screen_ = SCR_UPDATE;
         upd_state_ = 1;
-        upd_tag_ = "v0.2.40";
-        upd_url_ = "https://github.com/te-cl/OldName/releases/tag/v0.2.40";
+        upd_tag_ = "v0.2.41";
+        upd_url_ = "https://github.com/te-cl/OldName/releases/tag/v0.2.41";
         upd_asset_name_ = "OldName-0.2.40-setup.exe";
-        upd_asset_url_ = "https://github.com/te-cl/OldName/releases/download/v0.2.40/OldName-0.2.40-setup.exe";
-        upd_delta_url_ = "https://github.com/te-cl/OldName/releases/download/v0.2.40/OldName-0.2.40-delta.zip";
+        upd_asset_url_ = "https://github.com/te-cl/OldName/releases/download/v0.2.41/OldName-0.2.40-setup.exe";
+        upd_delta_url_ = "https://github.com/te-cl/OldName/releases/download/v0.2.41/OldName-0.2.40-delta.zip";
         upd_delta_sha256_ = "0000000000000000000000000000000000000000000000000000000000000000";
         upd_delta_size_ = 1557916;
         upd_path_ = "C:////Temp////OldName-0.2.40-delta.zip";
@@ -2828,8 +2864,13 @@ void Game::debug_state(const std::string& state) {
     }
     if (state == "puzzle" || state == "puzzle_wrong" || state == "puzzle_success" || state.compare(0, 7, "puzzle_") == 0) {
         int pi = -1;
+        bool pz_bottom = false;
         if (state.compare(0, 7, "puzzle_") == 0) {
             std::string pid = state.substr(7);
+            if (pid.size() > 7 && pid.compare(pid.size() - 7, 7, "_bottom") == 0) {
+                pz_bottom = true;
+                pid = pid.substr(0, pid.size() - 7);
+            }
             for (int i = 0; i < (int)data_.cmds.size(); ++i)
                 if (data_.cmds[i].op == "puzzle" && !data_.cmds[i].args.empty() && data_.cmds[i].args[0] == pid) { pi = i; break; }
         }
@@ -2840,6 +2881,7 @@ void Game::debug_state(const std::string& state) {
         for (int i = pi - 1; i >= 0 && i > pi - 60; --i) if (data_.cmds[i].op == "say") { prev = i; break; }
         if (prev >= 0) { debug_replay_cast(prev); debug_apply_say(prev); }
         enter_puzzle(pi);
+        if (pz_bottom) { pz_scroll_by(9999); pz_clamp_sel_to_view(); }
         if (state == "puzzle_wrong" && pz_) { pz_sel_ = (pz_->answer + 1) % (int)pz_->options.size(); submit_puzzle(); pz_state_ = 1; }
         if (state == "puzzle_success" && pz_) { pz_sel_ = pz_->answer; submit_puzzle(); }
         return;
@@ -2992,11 +3034,13 @@ void Game::debug_state(const std::string& state) {
         settings_sel_ = 0;
         return;
     }
-    if (state == "help") {
+    if (state == "help" || (state.size() == 5 && state.compare(0, 4, "help") == 0 && state[4] >= '1' && state[4] <= '9')) {
         nav_stack_.clear();
         nav_stack_.push_back(SCR_TITLE);
         screen_ = SCR_HELP;
-        help_page_ = 0;
+        help_page_ = (state.size() > 4) ? (state[4] - '1') : 0;
+        if (help_page_ < 0) help_page_ = 0;
+        if (help_page_ >= ON_HELP_PAGES) help_page_ = ON_HELP_PAGES - 1;
         return;
     }
     if (state == "changelog") {

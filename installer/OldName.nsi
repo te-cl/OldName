@@ -25,7 +25,7 @@ Unicode true
 !endif
 
 !define APP_NAME "旧名字"
-!define APP_VERSION "0.2.40"
+!define APP_VERSION "0.2.41"
 !define APP_EXE "OldName.exe"
 !define PUBLISHER "旧名字"
 !define APP_CLASS "OldNameMainWindow"

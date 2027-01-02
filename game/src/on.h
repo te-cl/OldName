@@ -204,8 +204,8 @@ const int ON_SETTINGS_STEP = 21;  // Windows 设置页多两项更新设置
 const int ON_SETTINGS_STEP = 24;
 #endif
 // 当前版本号，更新检查与帮助页共用。
-const char* const ON_VERSION = "0.2.40";
-const int ON_HELP_PAGES = 4;
+const char* const ON_VERSION = "0.2.41";
+const int ON_HELP_PAGES = 5;
 const int ON_GRID_X = 16;
 const int ON_GRID_Y = 56;
 const int ON_GRID_W = 88;
@@ -437,6 +437,8 @@ private:
     int next_enabled_choice(int from, int dir) const;
     void enter_puzzle(int idx);
     void pz_ensure_visible();
+    void pz_scroll_by(int delta);
+    void pz_clamp_sel_to_view();
     void submit_puzzle();
     void continue_puzzle();
     void enter_ending_card(int idx, int kind, const std::string& id, const std::string& title);
